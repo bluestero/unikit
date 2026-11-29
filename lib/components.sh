@@ -683,7 +683,7 @@ sk_items() {
     d=${d%/}; n=${d##*/}
     [[ $seen == *" $n "* ]] && continue; seen+="$n "
     l=unikit; [[ $d == "$repo"/layers/* ]] && { l=${d#"$repo"/layers/}; l=${l%%/*}; }
-    printf '%s\t%s\tskill\t%s\t%s\n' "$n" "$l" "$d" "$(sed -n 's/^description: *//p' "$d/SKILL.md" 2>/dev/null | head -1)"
+    printf '%s\t%s\tskill\t%s\t%s\n' "$n" "$l" "$d" "$(sed -n "/^description:/{s/^description: *//;s/^'\(.*\)'\$/\1/;s/^\"\(.*\)\"\$/\1/;p;}" "$d/SKILL.md" 2>/dev/null | head -1)"
   done
   for f in "$repo"/claude/plugins "$repo"/layers/*/claude/plugins; do
     [[ -r $f ]] || continue
