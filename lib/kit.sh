@@ -78,6 +78,7 @@ kit_pick() {
 # Every check of the kit in one box: one line per name when all is well, the problems (with
 # their fix) when not. The checks: each command ready, each part set up, and the parts' own
 # (a part's doctor_<id> prints "✓ what" / "! what — fix" lines; run when the part is set up).
+# A part not set up, or set up only in part, is the user's choice: never a problem here.
 declare -A OKS=() PROBLEMS=()
 ORDER=() FIXES=()   # FIXES: parts whose fix is setting them up again, offered after the box
 check() {  # check <name> <ok|bad> <text> [fix]
@@ -92,14 +93,13 @@ kit_part_checks() {
     . "$ROOT/lib/setup.sh" >/dev/null 2>&1
     # shellcheck source=components.sh
     . "$ROOT/lib/components.sh" >/dev/null 2>&1
-    local id d n=0 total=0 left="" line text ids
+    local id d any=0 line text ids
     ids=$(kit_parts "$KIT"); states_all $ids   # side by side
     for id in $ids; do
       STATE=${ST[$id]}
       [[ $STATE == n/a || $STATE == unsupported || $STATE == needs ]] && continue
-      total=$((total + 1))
-      [[ $STATE == installed ]] || { left+="$id "; continue; }
-      n=$((n + 1))
+      any=1
+      [[ $STATE == installed ]] || continue   # not set up, or only some of it: that's a choice
       d=$(fn doctor "$id"); declare -F "$d" >/dev/null || continue
       while IFS= read -r line; do
         case $line in
@@ -110,9 +110,7 @@ kit_part_checks() {
         esac
       done < <("$d" 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
     done
-    if (( total == 0 )); then :
-    elif [[ -z $left ]]; then printf '%s\tok\tparts\t\n' "$KIT"
-    else printf '%s\tbad\t%s of %s parts set up\t%s install %s\n' "$KIT" "$n" "$total" "$KIT" "${left% }"; fi )
+    (( any )) && printf '%s\tok\tparts\t\n' "$KIT"; : )
 }
 
 kit_doctor() {

@@ -671,7 +671,9 @@ cs_pairs() {   # <link><TAB><skill folder>: unikit's skills (none of its own now
     [[ -d $d ]] && printf '%s\t%s\n' "$claude_dir/skills/$(basename "$d")" "${d%/}"
   done
 }
-cs_has() { local l t; while IFS=$'\t' read -r l t; do linked "$l" "$t" || return 1; done < <(cs_pairs); }
+# cs_has: this profile has any of the layers' skills or plugins (the picker leaves the rest out by
+# choice), or there are none to have
+cs_has() { local n k s none=0; while IFS=$'\t' read -r n _ k s _; do none=1; sk_has "$claude_dir" "$k" "$n" "$s" && return 0; done < <(sk_items); return "$none"; }
 # sk_items: every skill and plugin unikit and its layers bring, "name TAB layer TAB kind TAB
 # source TAB what it's for". A skill's source is its folder; a plugin's is plugin@marketplace|
 # owner/repo, from a claude/plugins file (a line each: plugin@marketplace|owner/repo|what it gives;

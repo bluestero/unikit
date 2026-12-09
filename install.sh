@@ -131,6 +131,8 @@ for id in "${wanted[@]}"; do
   [[ "$STATE" == missing || "$STATE" == partial || "$STATE" == needs || "$STATE" == fix || "$STATE" == new || "$STATE" == removed ]] && todo+=("$id")
   # named on the command line and installed already: still offer its settings menu (keep / look / defaults)
   (( named )) && [[ "$STATE" == installed && " ${LOOK_PARTS[*]} " == *" $id "* ]] && todo+=("$id")
+  # and claude-skill: set up once any skill is in, its picker still adds or removes the others
+  (( named )) && [[ $mode == ask && "$STATE" == installed && $id == claude-skill ]] && todo+=("$id")
 done
 [[ -n $update ]] && wanted=("${shown[@]}")   # uk update shows only parts with something to say
 # Naming only installed look components (their settings menu): no table, heading or summary, just the menu.

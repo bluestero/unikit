@@ -265,7 +265,7 @@ doctor_acme_off() { echo "! never asked: not set up"; }
     code, out = run(sb, repo, "fk", "doctor")
     assert code == 1 and re.search(r"acme-look\s+! the font is gone\s+→ fk install acme-look", out), out
     assert "1 other check passes" in out and "never asked" not in out, out
-    assert re.search(r"fk\s+! 1 of 2 parts set up\s+→ fk install acme-off", out), out
+    assert "parts set up" not in out and "acme-off" not in out, "a part left out by choice is no problem: " + out
     code, out = run(sb, repo, "tk", "doctor")
     assert "acme" not in out, "fk's parts stay out of tk doctor"
 
