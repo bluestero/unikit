@@ -21,13 +21,17 @@ B=$C_BOLD D=$C_DIM G=$C_GREEN Y=$C_YELLOW Rd=$C_RED C=$C_CYAN R=$C_RESET
 
 logf() { printf '%s\n' "$*" >>"$log_file"; }
 say()  { printf '%s\n' "$*"; printf '%s\n' "$*" | sed 's/\x1b\[[0-9;]*m//g' >>"$log_file"; }
-ok()   { say "${ok_pad-      }${G}✓${R} $*"; }
+ok()   { say "${ok_pad-      }${G}✓${R} $*"; relogin_check "$*"; }
 # kept <why> [line]: an uninstall leaving something on purpose; uninstall's summary shows "kept · <why>"
 kept() { KEPT=$1; ok "${2:-$1}"; }
 skip() { say "${ok_pad-      }${D}– skipped${R}${1:+ ($1)}"; }
-warn() { say "      ${Y}!${R} $*"; }
+warn() { say "      ${Y}!${R} $*"; relogin_check "$*"; }
+# A part that says to log out (a GNOME extension, a new group, the login shell): install.sh's
+# last box says it again, where it can't be missed.
+relogin_check() { [[ $1 == *"log out"* ]] && ! dry && RELOGIN=1; return 0; }
 fail() { say "      ${Rd}✗${R} $*"; }
 dry()  { [[ "$mode" == dry ]]; }
+yes_by() { if [[ ${express:-0} == 1 ]]; then echo express; else echo --yes; fi; }   # what answered for you
 
 # cached <file> <command...>: the command's first line of output, kept until <file> changes
 # (its size or time): a program's --version runs once, not on every tk install / doctor.
@@ -88,12 +92,17 @@ run_end() {
   return "$rc"
 }
 
-# ask "<question>" [default y|n] → 0 = go ahead
+# ask "<question>" [default y|n] → 0 = go ahead. Express (alt-enter in the tabs) takes the
+# default; --yes says yes to all.
 ask() {
   local q="$1" def="${2:-y}" reply hint rc
   case "$mode" in
     dry) say "  ${C}?${R} $q ${D}(dry run: not asked)${R}"; return 1 ;;
-    yes) say "  ${C}?${R} $q ${D}yes (--yes)${R}"; return 0 ;;
+    yes)
+      if [[ ${express:-0} == 1 ]]; then
+        say "  ${C}?${R} $q ${D}$([[ $def == y ]] && echo yes || echo no) (express)${R}"; [[ $def == y ]]; return
+      fi
+      say "  ${C}?${R} $q ${D}yes (--yes)${R}"; return 0 ;;
   esac
   if [[ -n "${GUM:-}" ]]; then
     "$GUM" confirm "$(printf '%s' "$q" | sed 's/\x1b\[[0-9;]*m//g')" \
@@ -116,7 +125,7 @@ choose() {
   local q="$1" r i; shift
   case "$mode" in
     dry) say "  ${C}?${R} $q ${D}$1 (dry run: not asked)${R}" >&2; printf '%s' "$1"; return ;;
-    yes) say "  ${C}?${R} $q ${D}$1 (--yes)${R}" >&2; printf '%s' "$1"; return ;;
+    yes) say "  ${C}?${R} $q ${D}$1 ($(yes_by))${R}" >&2; printf '%s' "$1"; return ;;
   esac
   if [[ -n "${GUM:-}" ]]; then
     r=$("$GUM" choose --header="$(printf '%s' "$q" | sed 's/\x1b\[[0-9;]*m//g')" "$@" </dev/tty 2>/dev/tty)
@@ -140,7 +149,7 @@ ask_text() {
   ANSWER=$def
   case "$mode" in
     dry) say "  ${C}?${R} $q ${D}$def (dry run: not asked)${R}"; return 0 ;;
-    yes) say "  ${C}?${R} $q ${D}$def (--yes)${R}"; return 0 ;;
+    yes) say "  ${C}?${R} $q ${D}$def ($(yes_by))${R}"; return 0 ;;
   esac
   ANSWER=$(ui_ask "$q" "$def") || return 1
   say "  ${C}?${R} $q ${D}${ANSWER}${R}"

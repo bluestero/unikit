@@ -1,6 +1,6 @@
 """./install.sh's tab view, in a scratch copy of the repo (bluefeels included: a layer whose kit is fk,
 so only fk install / --kit=fk shows it) with a scratch HOME and a fake GNOME.
-Nothing is set up: each test stops at the first question of the run, or before."""
+Nothing is set up, but in the scratch HOME by the express test: the others stop at the first question of the run, or before."""
 import os
 import re
 import shutil
@@ -152,6 +152,18 @@ def test_enter_on_the_summary_sets_up_the_ticked(sb):
     t.close()
 
 
+def test_alt_enter_on_the_summary_sets_up_with_no_questions(sb):
+    _, t = start(sb, "--plain")
+    t.key("tab")                                        # bash
+    t.wait_for("Summary · 1 to set up")
+    t.key("enter")
+    t.wait_for("alt-enter express")
+    t.key("alt-enter")
+    t.wait_for("open a new terminal", timeout=30)         # the run went to the end
+    assert "(express)" in t.text() and "[Y/n" not in t.text()
+    t.close()
+
+
 def test_all_set_still_opens_the_tabs(sb):
     repo = copy(sb)
     os.makedirs(repo + "/layers/demo")
@@ -168,6 +180,27 @@ def test_all_set_still_opens_the_tabs(sb):
     t.key("enter")
     assert t.wait_exit() == 0
     assert "Everything is already set up" in t.text()
+
+
+def test_a_run_has_the_layers_settings_and_says_where_folders_went_and_to_log_out(sb):
+    repo = copy(sb)
+    os.makedirs(repo + "/layers/demo/shell")
+    with open(repo + "/layers/demo/shell/init.sh", "w") as f:   # a terminal opened before the layer: not loaded
+        f.write('export DEMO_SETTING="${DEMO_SETTING:-from the layer}"\n')
+    with open(repo + "/layers/demo/components.sh", "w") as f:
+        f.write('COMPONENTS+=(demo-part)\ngroup_demo_part() { echo Demo; }\n'
+                'label_demo_part() { echo Demo; }; title_demo_part() { echo "a demo"; }\n'
+                'detail_demo_part() { echo nothing; }; state_demo_part() { STATE=missing NOTE=""; }\n'
+                'install_demo_part() { ask_ws_folder DEMO "the demo things" "~/demo-here" && say "setting: ${DEMO_SETTING:-none}"; '
+                'warn "log out and back in once (demo)"; }\n'
+                'uninstall_demo_part() { :; }\n')
+    t = Term([repo + "/install.sh", "--yes", "--layer=demo", "demo-part"], sb.env, cols=120, rows=34, cwd=sb.home)
+    assert t.wait_exit() == 0
+    text = t.text()
+    assert "setting: from the layer" in text, text
+    assert "$DEMO: ~/demo-here · to move it: ws edit, then ./install.sh demo-part" in text, text
+    assert os.path.isdir(sb.path("~/demo-here"))
+    assert "log out and back in once to finish" in text and "Log out and back in once:" in text, text
 
 
 def _mixed_layer(repo, kit_file=None, odd_kit="fk"):

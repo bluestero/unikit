@@ -547,10 +547,11 @@ kb_del() {
 # names ($ACME, ...) doesn't exist yet, show where it would go (its value, else the
 # default, else ~/NAME) and let you keep that or type another (~/..., /..., or a path
 # inside your home folder), then create it and save it in your list. 0 = the folder is there now.
+WS_USED=()   # "<variable> <part>" for each one asked about in this run: install.sh's summary says where they point
 ask_ws_folder() {
   local name=$1 what=$2 cur dir
   cur=$(ws_var "$name")
-  [[ -n $cur && -d $cur ]] && return 0
+  [[ -n $cur && -d $cur ]] && { WS_USED+=("$name ${TK_PART:-}"); return 0; }
   [[ -n $cur ]] || cur=${3:-"~/$name"}
   cur=${cur/#$HOME/\~}
   while :; do
@@ -565,7 +566,7 @@ ask_ws_folder() {
     elif dry; then say "      ${D}would create ${dir/#$HOME/\~} and save $name there in your list${R}"; return 0
     elif ! mkdir -p -- "$dir" 2>/dev/null; then warn "can't create ${dir/#$HOME/\~} (no permission?)"
     else
-      ws_set_var "$name" "$dir"
+      ws_set_var "$name" "$dir"; WS_USED+=("$name ${TK_PART:-}")
       ok "$name → ${dir/#$HOME/\~} ${D}(saved in $(ws_list_file | sed "s|^$HOME|~|"); ws edit changes it)${R}"
       return 0
     fi

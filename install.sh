@@ -39,6 +39,7 @@ if (( help )); then
   ui_help ./install.sh "set up unikit and its layers" <<'EOF'
 ## Commands
 ./install.sh	a tab per group: tick what to set up, then one question per change	Enter = yes
+	or alt-enter on the summary: express, no questions (each takes its default)
 ./install.sh <component>...	just those, e.g. ./install.sh zsh
 ./install.sh ls	every component and whether it's installed
 ./install.sh help	this page
@@ -176,6 +177,8 @@ if (( tabs )); then
   (( had )) || { say "Everything is already set up. Nothing to do."; exit 0; }
   (( ${#todo[@]} )) || { say "Nothing picked. Nothing changed."; exit 0; }
   logf "picked: ${todo[*]}"
+  # express (alt-enter): no questions; each one takes its default, like --yes but a "no" stays no
+  [[ ${TABS_EXPRESS:-} == 1 ]] && { mode=yes express=1; logf "express"; }
 fi
 
 dry || run_lock "$again ${todo[*]}"
@@ -217,6 +220,13 @@ if [[ "$mode" == ask && $named == 0 ]] && (( ! tabs )); then
   (( ${#todo[@]} )) || { say "Nothing picked. Nothing changed."; exit 0; }
   say ""
 fi
+
+# The layers' settings (OKCLI_NAMING_DEFAULT, KX_ALIAS_RULES, ...) as a new terminal has them:
+# a part that runs a layer's tool (kx sync) uses them even in a terminal opened before the layer
+# came (a first install). Only the ones this shell hasn't set: yours win, as in a new terminal.
+while IFS= read -r -d '' kv; do
+  [[ ${kv%%=*} =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && ! [[ -v ${kv%%=*} ]] && export "$kv"
+done < <(bash -c '. "$1/shell/init.sh" >/dev/null 2>&1 </dev/null; env -0' _ "$repo" 2>/dev/null)
 
 # What a picked part needs and isn't set up yet joins the run, set up before it (setup order).
 declare -A in_run=()
@@ -285,7 +295,14 @@ done
 printf '%s' "$summary" | print_table 3 | sed 's/\x1b\[[0-9;]*m//g' >>"$log_file"
 if [[ -t 1 ]]; then
   printf '%s' "$summary" | print_table 3 |
-    ui_box "done" "open a new terminal to pick it up" 0 "$(ui_hint "undo: $undo")"
+    ui_box "done" "$([[ -n ${RELOGIN:-} ]] && echo "log out and back in once to finish" || echo "open a new terminal to pick it up")" 0 "$(ui_hint "undo: $undo")"
+  # the folders this run put things in, and how to move them
+  declare -A ws_parts=()
+  for u in "${WS_USED[@]}"; do [[ " ${ws_parts[${u%% *}]:-} " == *" ${u#* } "* ]] || ws_parts[${u%% *}]+=" ${u#* }"; done
+  for n in "${!ws_parts[@]}"; do
+    say "${D}\$$n:${R} $(ws_var "$n" | sed "s|^$HOME|~|") ${D}· to move it: ws edit, then $again${ws_parts[$n]}${R}"
+  done
+  [[ -n ${RELOGIN:-} ]] && say "${Y}!${R} ${B}Log out and back in once:${R} some of this only loads at login (see the ! lines above)."
   say "${D}log: ${log_file/#$HOME/\~}${R}"
   # the first run set up the tk parts; a layer like bluefeels brings fk's (how it looks)
   if [[ -n ${UNIKIT_FIRST_RUN:-} && -z $kit$layer && -n $(kit_parts fk) ]]; then

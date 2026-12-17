@@ -75,11 +75,13 @@ tabs_pick() {
       --bind="focus:transform:$cb foot '$T' {2}" \
       --bind="tab:transform:$cb tick '$T' {2} {n}" \
       --bind="enter:transform:$cb key '$T' enter {2}" \
+      --bind="alt-enter:transform:$cb key '$T' express {2}" \
       --bind="resize:transform:$cb go '$T' 0" >/dev/null || rc=$?
   [[ -n $bg ]] && kill "$bg" 2>/dev/null
   if [[ -e $T/go ]]; then
     for id in "${wanted[@]}"; do grep -qxF "$id" "$T/on" && picked+=("$id"); done
     todo=("${picked[@]}")
+    [[ -e $T/express ]] && TABS_EXPRESS=1
   else rc=1; fi
   rm -rf "$T"
   return "$rc"
@@ -152,8 +154,8 @@ t_header() {
     about="What enter removes, after one more question. Your own settings come back; $AGAIN puts any of it back."
     keys="←→: tab · enter: remove these · esc: cancel"
   else
-    about="What enter sets up. Each change still asks first (Enter = yes); $UNDO undoes any of it."
-    keys="←→: tab · enter: set these up · esc: cancel"
+    about="What enter sets up. Each change still asks first (Enter = yes); alt-enter asks nothing and takes every default. $UNDO undoes any of it."
+    keys="←→: tab · enter: set these up · alt-enter: express · esc: cancel"
   fi
   [[ -n $about ]] && about=$(fold -s -w $(( ${FZF_COLUMNS:-$(ui_cols)} - 6 )) <<<"$about" | sed "s/^/$C_DIM/; s/\$/$C_RESET/")
   ui_sort_keys "$keys" "$(t_strip)${about:+$'\n'$about}"
@@ -228,13 +230,14 @@ t_clash() {
   return 1
 }
 
-# key <key> <id>: enter, y, n, esc. In a question they answer it.
+# key <key> <id>: enter, express (alt-enter), y, n, esc. In a question they answer it.
 t_key() {
   local a i=0 id g
   if [[ $(ip_get mode) == confirm ]]; then
     a=$(ip_answer "$1"); [[ -n $a ]] || return 0
     if [[ $a == yes ]]; then touch "$T/go"; echo accept; return; fi
     # no: back to the tab with the clash's first part, on its row
+    rm -f "$T/express"
     local first; first=$(ip_get pending); first=${first#clash:}
     t_info "$first"
     for (( CUR = 0; CUR < NT; CUR++ )); do [[ ${TABS[CUR]} == "$I_GROUP" ]] && break; done
@@ -245,8 +248,9 @@ t_key() {
   fi
   case $1 in
     esc) echo abort ;;
-    enter)
+    enter|express)   # express: no questions in the run (installing only)
       if (( CUR < NT )); then t_go $(( NT - CUR )); return; fi
+      rm -f "$T/express"; [[ $1 == express ]] && (( ! REMOVE )) && touch "$T/express"
       if t_clash; then
         ip_confirm "$CLASH_Q" "clash:$CLASH_ID" n "$(t_strip)"; return
       fi
