@@ -47,6 +47,7 @@ def test_sync_picker_applies_only_the_ticked(sb):
     t.key("tab", "down", "tab")  # ticks ADD NEW_KEY, then REMOVE OLD_ONE
     t.wait(lambda t: "[✓]" in (t.line_with("OLD_ONE") or ""), what="OLD_ONE ticked")
     assert "[✓]" in (t.line_with("NEW_KEY") or ""), t.text()
+    t.wait_for("apply 2 ticked")                 # enter's words follow the ticks
     t.key("enter")
     assert t.wait_exit() == 0
     text = open(secrets_file(sb)).read()

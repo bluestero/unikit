@@ -31,7 +31,9 @@ every command uses them, unikit's and the layers'.
 - **A list whose rows can be ticked shows `[ ]` / `[✓]` (green) at the start of every row.**
   Not fzf's own marks: `--multi` draws one only on a ticked row and leaves the others blank.
   Keep what's ticked in a file, lay each row out once ticked and once not, and let tab flip
-  it and `reload-sync` the list, the way `uk update` (bin/uk) does (`ui_tick_box`, `ui_tick_flip` in `lib/ui.sh`).
+  it and `reload-sync` the list, the way `uk update` (bin/uk) does (`ui_tick_box`, `ui_tick_flip` in `lib/ui.sh`;
+  `ui_tick_key` ticks without building the list again). A key that acts on the ticked says how
+  many, short: `enter: open 2 ticked`, `ctrl-x: hide 2 ticked`.
 - Pick from a list with `ui_fzf`. Pickers fill the window (fzf's own screen, clean on
   resize); don't pass a smaller `--height` (only `confirm` and `ui_ask` do). Its `--header='key: what · key: what'` is styled
   by `ui_keys` (keys coloured, words grey, divider under the hints).
