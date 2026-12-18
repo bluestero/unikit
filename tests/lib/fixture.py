@@ -54,6 +54,7 @@ FAKES = {
           get)
             case "$*" in
               *ownerReferences*) echo ReplicaSet ;;
+              "get namespaces -o jsonpath"*) cat "$TK_FIX/kubectl-get-namespaces" 2>/dev/null ;;
               *containerPort*|*".spec.ports"*) printf '8080\thttp\n' ;;
               *"-o jsonpath"*|*"-o go-template"*|*"-o yaml"*) ;;
               *) cat "$TK_FIX/kubectl-get-$2" 2>/dev/null || echo "No resources found" ;;

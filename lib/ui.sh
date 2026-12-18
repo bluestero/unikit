@@ -621,6 +621,13 @@ ui_sort_render() {
   ui_sort_rows
 }
 
+# Writes <text> to <file> only when it holds something else: a write costs milliseconds where a
+# virus scanner looks at each file, and the header's files mostly stay the same.
+ui_put() {   # file text
+  local was=""; [[ -f $1 ]] && { IFS= read -r -d '' was <"$1" || :; }
+  [[ -f $1 && $was == "$2" ]] || printf '%s' "$2" >"$1"
+}
+
 # The picker's header: <hints> with the title row under it. A sortable picker that
 # changes its header (change-header, transform-header) passes the new one through this.
 # With no argument, the last hints again. Outside a sortable picker it prints <hints>.
@@ -628,8 +635,8 @@ ui_sort_header() {   # [hints]
   local d="${UI_SORT_DIR:-}"
   [[ -n "$d" && -s "$d/title" ]] || { printf '%s' "${1:-}"; return; }
   local hints="" title=""   # read with builtins: this runs on every cursor move
-  if (( $# )); then hints=$1; printf '%s' "$hints" >"$d/hints"; else IFS= read -r -d '' hints <"$d/hints" || :; fi
-  IFS= read -r -d '' title <"$d/title" || :; printf '%s' "$title" >"$d/title.shown"
+  if (( $# )); then hints=$1; ui_put "$d/hints" "$hints"; else IFS= read -r -d '' hints <"$d/hints" || :; fi
+  IFS= read -r -d '' title <"$d/title" || :; ui_put "$d/title.shown" "$title"
   # the divider (the hints' last line) reaches the table's last column when that's wider
   local last=${hints##*$'\n'} tw=0 rule
   if [[ "$last" == "$C_LINE"─*"$C_RESET" && -s "$d/width" ]]; then
@@ -649,7 +656,7 @@ ui_sort_header() {   # [hints]
 # (a question, k-theme's tabs). A divider width means "fits beside a pane".
 ui_sort_keys() {   # keys [above] [max divider width]
   local d="${UI_SORT_DIR:-}"
-  [[ -n "$d" ]] && { printf '%s' "$1" >"$d/keys"; printf '%s' "${2:-}" >"$d/keys.above"; printf '%s' "${3:+pane}" >"$d/keys.max"; }
+  [[ -n "$d" ]] && { ui_put "$d/keys" "$1"; ui_put "$d/keys.above" "${2:-}"; ui_put "$d/keys.max" "${3:+pane}"; }
   local k; k=$(ui_keys "$1" "${3:-}")
   [[ -z "$d" && -n "${UI_KEYS_DIR:-}" ]] && printf '%s' "${2:-}" >"$UI_KEYS_DIR/above"
   ui_sort_header "${2:+$2$'\n'}$k"
@@ -715,18 +722,29 @@ ui_cols_reorder() {
 # to a command that does its work, then prints `ui_live_reload <position>`:
 # the rows are laid out afresh, saved, and the picker reloads on the same row.
 ui_live_reload() {   # 1-based position of the row to stay on
-  local d="$UI_SORT_DIR"
-  [[ -n "${UI_LIVE_ROWS:-}" && -d "$d" ]] || return 0
+  [[ -n "${UI_LIVE_ROWS:-}" && -d "${UI_SORT_DIR:-}" ]] || return 0
   ui_color
-  bash -c "$UI_LIVE_ROWS" | ui_sort_feed >/dev/null   # kept as cells, so a resize lays them out again
-  printf 'pos(%s)' "${1:-1}" >"$d/onload"   # the picker's load: bind (ui_live_onload) moves the cursor back
+  bash -c "$UI_LIVE_ROWS" | ui_live_feed "$@"
+}
+# The same with the new rows on stdin, made by the callback itself (one process less).
+ui_live_feed() {   # [1-based position of the row to stay on]
+  local d="$UI_SORT_DIR" a
+  [[ -d "$d" ]] || { cat >/dev/null; return 0; }
+  # kept as cells, so a resize lays them out again; laid out once, by the reload below
+  cat >"$d/in"; IFS= read -r a <"$d/in" || a=""
+  (( ${UI_SORT_FIELD:-0} )) && a=$(cut -f"$UI_SORT_FIELD" <<<"$a")
+  if [[ "$a" == *$'\x1f'* ]]; then mv -f "$d/in" "$d/cells"; rm -f "$d/layout_key"
+  else ui_sort_feed <"$d/in" >/dev/null; fi
+  # the picker's load: bind (ui_live_onload) moves the cursor there; no position: it stays where
+  # it is (fzf keeps it through a reload, so a ↓ pressed meanwhile isn't undone)
+  [[ -n ${1:-} ]] && printf 'pos(%s)' "$1" >"$d/onload"
   printf '%s' "reload(bash -c '. \"\$UI_SORT_LIB\"; ui_sort_render')"
 }
 
 # The load: bind for such a picker: the first load puts the cursor on <start>; after
-# ui_live_reload, on the row it asked for.
+# ui_live_reload, on the row it asked for, if it asked for one.
 ui_live_onload() {   # start-position -> the --bind to pass
-  printf '%s' "load:transform:f=\"\$UI_SORT_DIR/onload\"; if [ -s \"\$f\" ]; then cat \"\$f\"; : >\"\$f\"; else echo 'pos($1)'; fi"
+  printf '%s' "load:transform:f=\"\$UI_SORT_DIR/onload\"; if [ -s \"\$f\" ]; then cat \"\$f\"; : >\"\$f\"; elif [ ! -e \"\$f.done\" ]; then : >\"\$f.done\"; echo 'pos($1)'; fi"
 }
 
 # A message in the picker's footer that clears itself after 5 s (like the lists that stay open).
@@ -739,6 +757,96 @@ ui_toast() {   # text
   ( sleep 5; [[ "$(cat "$d/id" 2>/dev/null)" == "$id" ]] && rm -f "$d/id" && printf '%s' "$UI_TOAST_CLEAR" >"$d/todo.$id" ) \
     </dev/null >/dev/null 2>&1 &
   ui_fz change-footer "$1"
+}
+
+# Rows that can be ticked show [ ] / [✓] at the start of every row (CLAUDE.md), not fzf's
+# --multi marks. What's ticked is a file, one id a line; the list draws ui_tick_box first in
+# each row, tab runs ui_tick_flip in a callback and reloads the rows (ui_live_reload in a
+# sortable list), and its keys read the file instead of {+}.
+ui_tick_box() {   # file id → the box for that row
+  if [[ -f $1 ]] && grep -qxF -- "$2" "$1"; then printf '%s' "$C_GREEN[✓]$C_RESET"; else printf '[ ]'; fi
+}
+ui_tick_flip() {   # file id
+  touch "$1"
+  if grep -qxF -- "$2" "$1"; then grep -vxF -- "$2" "$1" >"$1.x"; mv -f "$1.x" "$1"; else printf '%s\n' "$2" >>"$1"; fi
+}
+ui_tick_all() {   # file ids-file: every one ticked, or none when they all were
+  if [[ -s $1 ]] && (( $(grep -c . "$1") >= $(grep -c . "$2") )); then : >"$1"; else grep . "$2" >"$1"; fi
+}
+ui_tick_count() { local n=0; [[ -f $1 ]] && n=$(grep -c . "$1"); printf "%s\n" "$n"; }   # file
+
+# A tick changes only the boxes, so it doesn't make the rows again (sessions, open windows and
+# hats take long): ui_tick_rows draws the boxes again on the rows the list already shows.
+# In a sortable list those are $UI_SORT_DIR/cells (ui_sort_feed keeps them); pipe the result to
+# ui_live_feed. <id>: how a row names itself, the ticks file's words:
+#   f<N>  its TAB field N        w  the first word of the row (past the box and the ● mark)
+ui_tick_rows() {   # rows-file ticks-file id [title lines, default 1]
+  LC_ALL=C awk -v id="$3" -v tl="${4:-1}" -v on="$C_GREEN[✓]$C_RESET" '
+    NR == FNR { if (length($0)) t[$0] = 1; next }
+    FNR <= tl { print; next }
+    {
+      l = $0; gsub(/\033\[[0-9;]*m\[✓\]\033\[0m|\[✓\]/, "[ ]", l)
+      if (id ~ /^f/) { split(l, F, "\t"); k = F[substr(id, 2) + 0] }
+      else { k = l; gsub(/\033\[[0-9;]*m/, "", k); sub(/^[^[]*\[ \][ \t\037]*/, "", k); sub(/^● */, "", k); sub(/[ \t\037].*/, "", k) }
+      if (k in t) sub(/\[ \]/, on, l)
+      print l
+    }' "$2" "$1"
+}
+ui_tick_redraw() {   # ticks-file id: the fzf action, in a sortable list
+  local f="$UI_SORT_DIR/cells"; [[ -s $f ]] || f="$UI_SORT_DIR/rows"
+  ui_tick_rows "$f" "$1" "$2" | ui_live_feed
+}
+
+# tab, fast: bound to `ui_tick_cmd <dir>` and the row's id (or {} for id w), it runs neither
+# the list's command nor its rows again. It flips the id in <dir>/on, swaps that row's box in
+# the rows fzf shows (the box is as wide ticked or not, so nothing is laid out again) and puts
+# the count in the header. Every program and file costs milliseconds here, so it starts few.
+# The list keeps in <dir>:
+#   id         w or f<N> (as ui_tick_rows)      guard   a file that must hold "list" or nothing
+#   keys.none  its key hints with nothing ticked (plain, as for ui_keys)
+#   keys.some  the same with some ticked, "%n" where the count goes      above   lines over them
+#   rows       in a list that isn't sortable: the rows it shows (sortable: $UI_SORT_DIR's);
+#              title: there when its first line is a title row
+ui_tick_cmd() { printf "bash -c '. %q; ui_tick_key \"\$@\"' _ %q" "$UI_ROOT/lib/ui.sh" "$1"; }
+ui_tick_key() {   # dir id|row
+  local T=$1 k id g="" m="" n i found=0 f t tl=1; local -a L=() keep=() files=()
+  [[ -s $T/guard ]] && { IFS= read -r g <"$T/guard"; [[ -s $g ]] && IFS= read -r m <"$g"; [[ -z $m || $m == list ]] || return 0; }
+  IFS= read -r k <"$T/id"
+  if [[ $k == w ]]; then
+    id=${2//$'\e['*([0-9;])m/}; id=${id#*]}; id=${id##+([ ])}; id=${id#● }; id=${id%%[ $'\t\037']*}
+  else id=$2; fi
+  [[ -n $id ]] || return 0
+  [[ -f $T/on ]] && mapfile -t L <"$T/on"
+  for i in "${L[@]}"; do if [[ $i == "$id" ]]; then found=1; elif [[ -n $i ]]; then keep+=("$i"); fi; done
+  (( found )) || keep+=("$id")
+  n=${#keep[@]}
+  if (( n )); then printf '%s\n' "${keep[@]}" >"$T/on"; else : >"$T/on"; fi
+  [[ -z ${C_GREEN:-} && -z ${NO_COLOR:-} ]] && ui_color
+  if [[ -n ${UI_SORT_DIR:-} && -d $UI_SORT_DIR ]]; then
+    for f in cells rows; do [[ -s $UI_SORT_DIR/$f ]] && files+=("$UI_SORT_DIR/$f"); done
+  else files=("$T/rows"); tl=0; [[ -s $T/title ]] && tl=1; fi
+  # that row's box, in each file the list keeps (awk writes them all, then they replace the old)
+  LC_ALL=C awk -v id="$k" -v want="$id" -v tl="$tl" -v tick=$(( ! found )) -v on="$C_GREEN[✓]$C_RESET" '
+    FNR == 1 { if (out) close(out); out = FILENAME ".new" }
+    FNR > tl {
+      l = $0
+      if (id ~ /^f/) { split(l, F, "\t"); t = F[substr(id, 2) + 0] }
+      else { t = l; gsub(/\033\[[0-9;]*m/, "", t); sub(/^[^[]*\[[^]]*\][ \t\037]*/, "", t); sub(/^● */, "", t); sub(/[ \t\037].*/, "", t) }
+      if (t == want) { if (tick) sub(/\[ \]/, on, l); else { sub(/\033\[[0-9;]*m\[✓\]\033\[0m/, "[ ]", l); sub(/\[✓\]/, "[ ]", l) } }
+      print l > out; next }
+    { print > out }' "${files[@]}"
+  for f in "${files[@]}"; do mv -f "$f.new" "$f"; done
+  ui_tick_header "$T" "$n"
+  if [[ ${files[0]} == "$T/rows" ]]; then printf '+reload(cat %q)' "$T/rows"
+  else printf '%s' "+reload(bash -c '. \"\$UI_SORT_LIB\"; ui_sort_rows')"; fi
+}
+# The header from the list's templates, with <n> ticked: the change-header action.
+ui_tick_header() {   # dir [n]
+  local T=$1 n=${2:-} keys above=""
+  [[ -n $n ]] || n=$(ui_tick_count "$T/on")
+  if (( n )); then keys=$(<"$T/keys.some"); keys=${keys//%n/$n}; else keys=$(<"$T/keys.none"); fi
+  [[ -f $T/above ]] && above=$(<"$T/above")
+  ui_fz change-header "$(ui_sort_keys "$keys" "$above")"
 }
 
 # ui_sort_step sort | left | right | mvleft | mvright | resize | pane | click <line> <column>:

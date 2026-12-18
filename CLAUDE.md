@@ -25,10 +25,13 @@ every command uses them, unikit's and the layers'.
   must be full (logs) or its own process (a shell, a port-forward: its own kitty tab) leaves.
   Any other picker that reports a result does it the same way, in the footer:
   `ui_fzf --toast` and its key prints `ui_toast "✓ …"` (fzf 0.63+); never in the header.
+- **Enter does the list's main thing and closes it; every other key is a side action: the
+  list stays open and the result shows in the footer** (make default, hide, stop, tick…). Only a
+  key that does enter's job with a twist closes too (refresh + switch, switch + namespace).
 - **A list whose rows can be ticked shows `[ ]` / `[✓]` (green) at the start of every row.**
   Not fzf's own marks: `--multi` draws one only on a ticked row and leaves the others blank.
   Keep what's ticked in a file, lay each row out once ticked and once not, and let tab flip
-  it and `reload-sync` the list, the way `uk update` (bin/uk) does.
+  it and `reload-sync` the list, the way `uk update` (bin/uk) does (`ui_tick_box`, `ui_tick_flip` in `lib/ui.sh`).
 - Pick from a list with `ui_fzf`. Pickers fill the window (fzf's own screen, clean on
   resize); don't pass a smaller `--height` (only `confirm` and `ui_ask` do). Its `--header='key: what · key: what'` is styled
   by `ui_keys` (keys coloured, words grey, divider under the hints).

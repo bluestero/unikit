@@ -144,7 +144,7 @@ s_tick() {   # id index
   local v id=$1; v=$(s_view)
   [[ $v == pair ]] && id="${1%%|*}"$'\t'"${1#*|}"
   if s_on "$v" "$id"; then grep -vxF "$id" "$T/on.$v" >"$T/x"; mv "$T/x" "$T/on.$v"; else printf '%s\n' "$id" >>"$T/on.$v"; fi
-  s_reload "pos($(( $2 + 1 )))"
+  s_reload ignore   # the cursor stays where it is (a ↓ pressed meanwhile counts)
 }
 
 # alt-g: by skill <-> by profile, the ticks carried over
