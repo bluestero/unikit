@@ -17,7 +17,7 @@
 # shellcheck source=layers.sh
 . "$repo/lib/layers.sh"
 
-COMPONENTS=(bash zsh-hook commands fzf claude-skill)
+COMPONENTS=(bash zsh-hook commands fzf editor claude-skill)
 # Shown in groups in the checklist; the rest are optional extras.
 RECOMMENDED=(bash zsh-hook commands fzf)
 # Components with a settings look: naming one that is installed opens the keep / look / defaults menu
@@ -66,6 +66,7 @@ group_of() {
 declare -gA GROUP_ABOUT=(
   [Recommended]="The basics: unikit and its layers in bash and zsh, their commands, a newer fzf."
   ["Claude Code"]="Claude Code: your layers' skills, hooks and guidelines, in every Claude profile."
+  [Optional]="Extras: the editor git, crontab and the toolkit open files in."
 )
 
 # What a component needs from the machine itself (see lib/platform.sh). Anything
@@ -307,6 +308,38 @@ uninstall_fzf() {
   rm -f "$fzf_mine"
   if type -P fzf >/dev/null; then ok "removed; back to $(type -P fzf) $(fzf_ver)"
   else ok "removed (no other fzf: pickers fall back to plain lists)"; fi
+}
+
+# -------------------------------------------------------------- editor ---
+# vim or nano for EDITOR and VISUAL (lib/editor.sh; uk editor changes it too)
+# shellcheck source=editor.sh
+. "$repo/lib/editor.sh"
+label_editor() { echo "Default editor"; }
+title_editor() { echo "vim or nano: the editor git, crontab and the toolkit open files in"; }
+detail_editor() { echo "~/.config/unikit/editor names it; every terminal sets EDITOR and VISUAL from it at each prompt"; }
+state_editor() {
+  local e; e=$(editor_pick); NOTE=""
+  if [[ -z $e ]]; then STATE=missing; NOTE="now: ${VISUAL:-${EDITOR:-none set}}"
+  elif type -P "$e" >/dev/null; then STATE=installed; NOTE=$e
+  else STATE=partial; NOTE="$e is picked but not installed (sudo apt install $e)"; fi
+}
+install_editor() {
+  local cur e opts=() o
+  cur=$(editor_pick)
+  # the one you have now first (the default); else the first one installed
+  for o in "${EDITORS[@]}"; do [[ $o == "$cur" ]] && opts=("$o" "${opts[@]}") || opts+=("$o"); done
+  if [[ -z $cur ]] && ! type -P "${opts[0]}" >/dev/null && type -P "${opts[1]}" >/dev/null; then opts=("${opts[1]}" "${opts[0]}"); fi
+  e=$(choose "Which editor should open your files?" "${opts[@]}")
+  if [[ $e == "$cur" ]]; then ok "$e is your editor already"
+  elif ! dry; then
+    editor_save "$e" && ok "$e ${D}(every terminal opens files in it from its next prompt)${R}"
+  fi
+  dry || type -P "$e" >/dev/null || warn "$e isn't installed yet: sudo apt install $e"
+  [[ -z $(git config --global core.editor 2>/dev/null) ]] || warn "git uses its own editor ($(git config --global core.editor)): git config --global --unset core.editor"
+}
+uninstall_editor() {
+  [[ -e $editor_file ]] || { ok "no editor picked"; return 0; }
+  rm -f "$editor_file"; ok "removed; new terminals keep whatever EDITOR you set yourself"
 }
 
 # ------------------------------------------------------------ zsh-hook ---

@@ -40,10 +40,19 @@ for _l in $(_work_layers); do
   [ -r "$_work_root/$_l/shell/init.sh" ] && . "$_work_root/$_l/shell/init.sh"
 done
 
+# The editor you picked (uk editor): vim or nano, after the layers so your pick wins. Read
+# again before each prompt (_work_gap), so a change reaches every open terminal.
+_work_editor() {
+  [ -r "$HOME/.config/unikit/editor" ] || return 0
+  local e; read -r e <"$HOME/.config/unikit/editor"
+  case "$e" in vim|nano) [ "${EDITOR:-}" = "$e" ] && [ "${VISUAL:-}" = "$e" ] || export EDITOR="$e" VISUAL="$e" ;; esac
+}
+_work_editor
+
 
 # A blank line before each prompt, except the first one (and the first after
 # 'clear'): a new terminal starts on the top line, not one down.
-_work_gap() { [ -n "${_work_prompted:-}" ] && echo; _work_prompted=1; }
+_work_gap() { _work_editor; [ -n "${_work_prompted:-}" ] && echo; _work_prompted=1; }
 clear() { command clear "$@"; unset _work_prompted; }
 if [ -n "${ZSH_VERSION:-}" ]; then
   autoload -Uz add-zsh-hook && add-zsh-hook precmd _work_gap

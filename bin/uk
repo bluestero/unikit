@@ -11,6 +11,8 @@ ROOT="$(cd "${SELF%/*}/.." && pwd)"
 . "$ROOT/lib/layers.sh"
 # shellcheck source=../lib/inplace.sh
 . "$ROOT/lib/inplace.sh"
+# shellcheck source=../lib/editor.sh
+. "$ROOT/lib/editor.sh"
 S=$'\x1f'
 
 version() { tr -d '[:space:]' <"$ROOT/VERSION" 2>/dev/null || printf 'unknown'; }
@@ -759,6 +761,36 @@ cmd_version() {
   while IFS= read -r d; do printf '  %-12s %s\n' "${d##*/}" "$C_DIM$(layer_ver "$d")$C_RESET"; done < <(layer_dirs "$ROOT")
 }
 
+# --------------------------------------------------------------- editor ---
+# uk editor [vim|nano]: the editor your terminals open files in (lib/editor.sh); no name: a picker
+cmd_editor() {
+  local cur e rows
+  cur=$(editor_pick)
+  if [[ -z ${1:-} ]]; then
+    if [[ ! -t 0 || ! -t 1 ]] || ! type -P fzf >/dev/null; then
+      printf '%s\n' "${cur:-none picked (uk editor vim|nano)}"; return 0
+    fi
+    rows="EDITOR${S}"$'\n'
+    for e in "${EDITORS[@]}"; do
+      if [[ $e == "$cur" ]]; then rows+="$e${S}$(ui_mark_here) ${C_GREEN}yours now${C_RESET}"$'\n'
+      elif type -P "$e" >/dev/null; then rows+="$e${S}"$'\n'
+      else rows+="$e${S}${C_DIM}not installed: sudo apt install $e${C_RESET}"$'\n'; fi
+    done
+    e=$(printf '%s' "$rows" | ui_fzf 'uk editor' --header-lines=1 --prompt='editor> ' \
+      --header="# The editor your terminals open files in (now: ${cur:-none picked})
+enter: use it · esc: close") || return 0
+    e=$(strip_ansi "$e"); e=${e%%[[:space:]]*}
+    [[ -n $e ]] || return 0
+    set -- "$e"
+  fi
+  [[ " ${EDITORS[*]} " == *" $1 "* ]] || die "uk editor: '$1' isn't one of: ${EDITORS[*]}"
+  if [[ $1 == "$cur" ]]; then ok "$1 is your editor already"
+  else editor_save "$1" && ok "$1 ${C_DIM}(every terminal opens files in it from its next prompt)${C_RESET}"; fi
+  type -P "$1" >/dev/null || warn "$1 isn't installed yet: sudo apt install $1"
+  [[ -z $(git config --global core.editor 2>/dev/null) ]] ||
+    warn "git uses its own editor ($(git config --global core.editor)): git config --global --unset core.editor"
+}
+
 # ----------------------------------------------------------- the picker ---
 cmd_pick() {
   if [[ ! -t 0 || ! -t 1 ]] || ! type -P fzf >/dev/null; then cmd_help; return; fi
@@ -768,6 +800,7 @@ cmd_pick() {
   rows+="uk doctor${S}is each layer well formed; no clashes"$'\n'
   rows+="uk update${S}pull what's new in unikit and each layer"$'\n'
   rows+="uk version${S}unikit's version and each layer's"$'\n'
+  rows+="uk editor${S}vim or nano: the editor files open in"$'\n'
   rows+="tk${S}toolkit: the commands you work with"$'\n'
   rows+="fk${S}feelkit: how things look"$'\n'
   sel=$(printf '%s' "$rows" | ui_fzf 'uk · unikit' --header-lines=1 --prompt='command> ' \
@@ -787,6 +820,7 @@ uk status	the folder, the layers, how much of each kit is set up
 uk update	pull what's new in unikit and the layers you tick
 uk doctor	check the whole: the commands, each layer, no clashes
 uk version	unikit's version and each layer's
+uk editor [vim|nano]	the editor files open in (EDITOR, VISUAL); no name: a picker
 uk help	this page
 
 ## Layers
@@ -813,6 +847,7 @@ case "${1:-}" in
   doctor)         cmd_doctor ;;
   status)         cmd_status ;;
   update)         shift; cmd_update "$@" ;;
+  editor)         shift; cmd_editor "$@" ;;
   skills)         shift; exec "$ROOT/lib/skills-cmd.sh" "$@" ;;
   version|-v|--version) cmd_version ;;
   help|-h|--help) cmd_help ;;

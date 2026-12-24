@@ -143,6 +143,7 @@ Each layer's README says what its own parts put back.
 | `zsh-hook` | `~/.zshrc` gets one managed block loading `shell/init.sh` (like bash's line); `~/.zprofile` one reading `~/.profile` |
 | `commands` | `uk`, `tk`, `fk` and every layer's `bin/` commands in `~/.local/bin` (for scripts and other programs); the long names `unikit`, `toolkit`, `feelkit` too. A name another program has is left alone |
 | `fzf` | fzf 0.74.5 from GitHub (checksum-checked) in `~/.local/bin`, ahead of Ubuntu's 0.44. Every picker then shows where you are (`12/426`, `3/17 of 426` while searching), and bluefeels' k-theme gets its tabs. Uninstall goes back to apt's |
+| `editor` | asks vim or nano and keeps it in `~/.config/unikit/editor`; every terminal sets `EDITOR` and `VISUAL` from it before each prompt, so open ones follow a change too (git, `crontab -e`, the toolkit's edit keys). `uk editor vim` (or `uk editor` for a picker) switches; uninstall removes the file |
 | `claude-skill` | links each layer's skills into Claude Code (see below) and installs the plugins its `claude/plugins` lists |
 
 **`claude-skill` in detail.** It links each layer's skills (`claude/skills/<name>`) into Claude Code's

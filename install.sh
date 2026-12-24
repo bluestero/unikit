@@ -134,6 +134,8 @@ for id in "${wanted[@]}"; do
   (( named )) && [[ "$STATE" == installed && " ${LOOK_PARTS[*]} " == *" $id "* ]] && todo+=("$id")
   # and claude-skill: set up once any skill is in, its picker still adds or removes the others
   (( named )) && [[ $mode == ask && "$STATE" == installed && $id == claude-skill ]] && todo+=("$id")
+  # and editor: named again, it asks again (switch vim and nano)
+  (( named )) && [[ $mode == ask && "$STATE" == installed && $id == editor ]] && todo+=("$id")
 done
 [[ -n $update ]] && wanted=("${shown[@]}")   # uk update shows only parts with something to say
 # Naming only installed look components (their settings menu): no table, heading or summary, just the menu.

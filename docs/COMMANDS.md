@@ -25,6 +25,7 @@ part, only where no other program has the name.
 | `uk skills ls` | the same as a table |
 | `uk skills <name>` | one of them |
 | `uk version` | unikit's version and each layer's |
+| `uk editor [vim\|nano]` | the editor your terminals open files in (`EDITOR`, `VISUAL`; open ones too, from their next prompt); no name: a picker |
 
 ## tk and fk: the kits
 
