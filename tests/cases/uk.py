@@ -256,13 +256,15 @@ def test_each_kits_doctor_runs_its_parts_own_checks(sb):
     with open(d + "/kit", "w") as f:
         f.write("fk\n")
     with open(d + "/components.sh", "w") as f:
-        f.write('''COMPONENTS+=(acme-look acme-off)
+        f.write('''COMPONENTS+=(acme-look acme-off acme-keys)
 label_acme_look() { echo look; }; state_acme_look() { STATE=installed; }
 doctor_acme_look() { echo "✓ colours"; echo "! the font is gone — fk install acme-look"; }
 label_acme_off() { echo off; }; state_acme_off() { STATE=missing; }
 doctor_acme_off() { echo "! never asked: not set up"; }
+label_acme_keys() { echo keys; }; state_acme_keys() { STATE=partial; NOTE="clash: GNOME has Alt+Space"; }
 ''')
     code, out = run(sb, repo, "fk", "doctor")
+    assert re.search(r"acme-keys\s+! GNOME has Alt\+Space\s+→ fk install acme-keys", out), out
     assert code == 1 and re.search(r"acme-look\s+! the font is gone\s+→ fk install acme-look", out), out
     assert "1 other check passes" in out and "never asked" not in out, out
     assert "parts set up" not in out and "acme-off" not in out, "a part left out by choice is no problem: " + out

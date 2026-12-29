@@ -66,7 +66,7 @@ Optional, per part:
 | `touches_<id>` | what it changes, one per line: a file, or `dconf:/a/path/`. Before it changes something another layer's part set up, the installer asks (below) |
 | `addboth_<id>` | sets it up beside the other layer's, when that makes sense ("Add both") |
 | `config_<id>` | a preset for `<kit> configs` (the part's kit), one line: `file\|name\|program\|the config\|the preset\|link, block or merge\|your patch's file name\|what it is`, or a GNOME extension's settings: `dconf\|name\|uuid\|dconf path\|the preset (a dconf dump)\|name its originals keep\|what it is\|keys to ignore (regex)`. A `merge` preset (a program that rewrites its own config) brings `merge_build_<id>`, `merge_ours_<id>`, `merge_made_<id>` and `merge_keep_<id>`. `config_after_<id>` (a change made: what has to notice it) and `config_saved_<id>` (its patch edited: the result line) when it needs them. The top of `lib/configs.sh` has the details |
-| `doctor_<id>` | its own checks for `<kit> doctor`, run when the part is set up: a line each, `✓ what's fine` or `! what's wrong — the fix` |
+| `doctor_<id>` | its own checks for `<kit> doctor`, run when the part is set up: a line each, `✓ what's fine` or `! what's wrong — the fix`. A part set up only in part is left out, unless its state's `NOTE` is `clash: <what>` (a shortcut something else also has) |
 | `requires_<id>` | what the machine needs: `linux`, `apt`, `gnome` (space separated) |
 | `kit_<id>` | `fk` or `tk`, against the layer's `kit` |
 | `NEEDS[<id>]="other-id"` | a part that must be set up first |

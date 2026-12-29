@@ -99,6 +99,9 @@ kit_part_checks() {
       STATE=${ST[$id]}
       [[ $STATE == n/a || $STATE == unsupported || $STATE == needs ]] && continue
       any=1
+      # ... but a shortcut something else also has is a fault: its state's NOTE says "clash: <what>"
+      [[ $STATE == partial && ${NT[$id]} == "clash: "* ]] &&
+        printf '%s\tbad\t%s\t%s install %s\n' "$id" "${NT[$id]#clash: }" "$KIT" "$id"
       [[ $STATE == installed ]] || continue   # not set up, or only some of it: that's a choice
       d=$(fn doctor "$id"); declare -F "$d" >/dev/null || continue
       while IFS= read -r line; do
