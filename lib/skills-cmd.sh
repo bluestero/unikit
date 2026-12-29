@@ -50,7 +50,7 @@ sk_show() {
 
 case "${1:-}" in
   "")
-    if [[ -t 0 && -t 1 ]] && type -P fzf >/dev/null && ui_fzf_at_least 0.63; then
+    if ui_list_ok; then
       # shellcheck source=../lib/skills.sh
       . "$repo/lib/skills.sh"; sk_pick
     else sk_ls; fi ;;

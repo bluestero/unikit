@@ -353,6 +353,39 @@ ui_table() {
   else print_table 3; fi
 }
 
+# A doctor's box: ui_check notes each check, ui_checks_box shows them, one line per name when
+# all is well, each problem with its fix when not. A note is shown, not counted as a problem.
+declare -gA _UI_OKS=() _UI_BAD=() _UI_NOTES=()
+UI_CHECKS=()   # the names, in the order they came
+ui_check() {   # name ok|bad|note text [fix]
+  [[ " ${UI_CHECKS[*]} " == *" $1 "* ]] || UI_CHECKS+=("$1")
+  case $2 in
+    ok) _UI_OKS[$1]=$(( ${_UI_OKS[$1]:-0} + 1 )) ;;
+    note) _UI_NOTES[$1]+="$3"$'\n' ;;
+    *) _UI_BAD[$1]+="$3${4:+  $(ui_hint "$4")}"$'\n' ;;
+  esac
+}
+ui_checks_box() {   # title [right-side label]; 1 when there's a problem
+  local name n p first rows="" bad=0 foot S=$'\x1f'
+  for name in "${UI_CHECKS[@]}"; do
+    n=${_UI_OKS[$name]:-0} first="$C_CYAN$name$C_RESET"
+    if [[ -z ${_UI_BAD[$name]:-} ]]; then
+      rows+="$first$S${C_GREEN}✓${C_RESET} $( (( n > 1 )) && echo "all $n checks pass" || echo ok)"$'\n'
+    else
+      while IFS= read -r p; do
+        [[ -n $p ]] || continue
+        rows+="$first$S${C_YELLOW}!${C_RESET} $p"$'\n'; first=""; bad=$((bad + 1))
+      done <<<"${_UI_BAD[$name]}"
+      (( n == 1 )) && rows+="$S${C_DIM}1 other check passes${C_RESET}"$'\n'
+      (( n > 1 )) && rows+="$S${C_DIM}$n other checks pass${C_RESET}"$'\n'
+    fi
+    while IFS= read -r p; do [[ -n $p ]] && rows+="$S${C_DIM}· $p${C_RESET}"$'\n'; done <<<"${_UI_NOTES[$name]:-}"
+  done
+  (( bad )) && foot="${C_YELLOW}$bad to fix${C_RESET}" || foot="${C_GREEN}all good${C_RESET}"
+  printf '%s' "$rows" | { if [[ -t 1 ]]; then print_table 3 | ui_box "$1" "${2:-}" 0 "$foot"; else print_table 3; fi; }
+  (( bad == 0 ))
+}
+
 # key/value lines in a box: rows "key<TAB>value". Plain when piped.
 # Usage: ... | ui_fields <title> [right-side label]
 ui_fields() {
@@ -529,6 +562,8 @@ ui_fzf_at_least() {
   done
   return 0
 }
+# Can a list that stays open run here? A terminal, and fzf 0.63+ (its footer and callbacks).
+ui_list_ok() { [[ -t 0 && -t 1 ]] && ui_fzf_at_least 0.63; }
 
 # ------------------------------------------------------- sortable tables ---
 # ui_fzf --sortable: the input is a table, title row first (--header-lines=1).
@@ -764,9 +799,42 @@ ui_toast() {   # text
   local d="${UI_TOAST_DIR:-}" id
   [[ -d "$d" ]] || { ui_fz change-footer "$1"; return; }
   id=$(date +%s%N); printf '%s' "$id" >"$d/id"
-  ( sleep 5; [[ "$(cat "$d/id" 2>/dev/null)" == "$id" ]] && rm -f "$d/id" && printf '%s' "$UI_TOAST_CLEAR" >"$d/todo.$id" ) \
+  ( sleep 5; [[ "$(cat "$d/id" 2>/dev/null)" == "$id" ]] && rm -f "$d/id" && ui_todo "$UI_TOAST_CLEAR" "$d" ) \
     </dev/null >/dev/null 2>&1 &
   ui_fz change-footer "$1"
+}
+
+# Slow work while a --toast list stays open: a key runs ui_bg <command>..., and when the command
+# is done it hands the list its fzf actions with ui_todo (a toast, a reload); the list picks
+# them up within half a second. Written aside first, so half a message is never read.
+#   ui_bg "$SELF" __push "$name"            in the key's callback
+#   ui_todo "$(ui_toast "✓ $name pushed")"  at the end of __push
+ui_bg() { ( "$@" </dev/null >/dev/null 2>&1 & ) 2>/dev/null; }
+ui_todo() {   # actions [folder: a list with its own, default the --toast one]
+  local d=${2:-${UI_TOAST_DIR:-}} id; id=$(date +%s%N)
+  [[ -d $d ]] && printf '%s' "$1" >"$d/.todo.$id" 2>/dev/null && mv "$d/.todo.$id" "$d/todo.$id" 2>/dev/null
+}
+
+# Shown / hidden tabs: a list where ctrl-x hides rows and ←→ goes to the tab that has them.
+# The list keeps the open tab ("shown" or "hidden") and what's hidden, one a line, in a file.
+ui_lines() {   # add|del file line...: each line kept once
+  local how=$1 f=$2; shift 2
+  (( $# )) || return 0
+  mkdir -p "${f%/*}"; touch "$f"
+  if [[ $how == add ]]; then { cat "$f"; printf '%s\n' "$@"; } | awk 'NF && !seen[$0]++' >"$f.new"
+  else grep -vxFf <(printf '%s\n' "$@") "$f" >"$f.new"; fi
+  mv -f "$f.new" "$f"
+}
+ui_hidden_tabs() { ui_tabs "$([[ $1 == hidden ]] && echo 1 || echo 0)" "shown $2" "hidden $3"; }   # tab shown-count hidden-count
+ui_hidden_key() {   # tab [how many are ticked]: ctrl-x's key hint
+  local w="ctrl-x: hide"; [[ $1 == hidden ]] && w="ctrl-x: unhide"
+  [[ ${2:-0} == 0 ]] || w+=" $2 ticked"
+  printf '%s' "$w"
+}
+ui_hidden_done() {   # tab nouns names...: what ctrl-x did, for a toast
+  local t=$1 what="$(( $# - 2 )) $2" s=""; (( $# == 3 )) && what=$3 s=s
+  if [[ $t == hidden ]]; then printf '%s' "${C_GREEN}✓${C_RESET} $what show$s again · ←: the shown tab"
+  else printf '%s' "${C_GREEN}✓${C_RESET} Hid $what · →: the hidden tab"; fi
 }
 
 # Rows that can be ticked show [ ] / [✓] at the start of every row (CLAUDE.md), not fzf's
@@ -792,7 +860,7 @@ ui_tick_count() { local n=0; [[ -f $1 ]] && n=$(grep -c . "$1"); printf "%s\n" "
 #   f<N>  its TAB field N        w  the first word of the row (past the box and the ● mark)
 ui_tick_rows() {   # rows-file ticks-file id [title lines, default 1]
   LC_ALL=C awk -v id="$3" -v tl="${4:-1}" -v on="$C_GREEN[✓]$C_RESET" '
-    NR == FNR { if (length($0)) t[$0] = 1; next }
+    FILENAME == ARGV[1] { if (length($0)) t[$0] = 1; next }   # (not NR == FNR: nothing ticked is an empty file)
     FNR <= tl { print; next }
     {
       l = $0; gsub(/\033\[[0-9;]*m\[✓\]\033\[0m|\[✓\]/, "[ ]", l)
@@ -898,6 +966,42 @@ ui_tick_header() {   # dir [n]
   if (( n )); then keys=$(<"$T/keys.some"); keys=${keys//%n/$n}; else keys=$(<"$T/keys.none"); fi
   [[ -f $T/above ]] && above=$(<"$T/above")
   ui_fz change-header "$(ui_sort_keys "$keys" "$above")"
+}
+
+# A plain "tick some of these" list, ready made (not sortable). The table on stdin: the title row,
+# then a row each, cells split by \x1f, every line ending with TAB and the row's id (the
+# title's is empty). ui_tick_table lays it out in <dir>/rows with a box in front of each row;
+# ui_tick_binds gives the keys: tab, shift-tab (a range), ctrl-a (all / none). What's ticked is
+# <dir>/on, one id a line; ids already in it start ticked.
+#   d=$(mktemp -d); mapfile -t keys < <(ui_tick_binds "$d")
+#   make_rows | ui_tick_table "$d" "enter: push it · tab: tick" "enter: push %n ticked · tab: tick"
+#   ui_fzf "push" --header-lines=1 --delimiter=$'\t' --with-nth=1 --with-shell='bash -c' \
+#     --header="$(ui_tick_keys "$d")" "${keys[@]}" <"$d/rows"
+#   mapfile -t picked <"$d/on"
+ui_tick_table() {   # dir keys-none keys-some
+  local d=$1 l; printf '%s' "$2" >"$d/keys.none"; printf '%s' "$3" >"$d/keys.some"
+  touch "$d/on"; echo f2 >"$d/id"; echo 1 >"$d/title"
+  { IFS= read -r l; printf '\037%s\n' "$l"
+    while IFS= read -r l; do printf '[ ]\037%s\n' "$l"; done
+  } | UI_TABLE_FIELD=1 print_table 3 "$(ui_pick_width)" >"$d/table"
+  tail -n +2 "$d/table" | cut -f2 >"$d/ids"
+  ui_tick_rows "$d/table" "$d/on" f2 >"$d/rows"
+}
+ui_tick_keys() {   # dir: its key hints as it opens, for --header
+  local n keys; n=$(ui_tick_count "$1/on")
+  if (( n )); then keys=$(<"$1/keys.some"); else keys=$(<"$1/keys.none"); fi
+  printf '%s' "${keys//%n/$n}"
+}
+ui_tick_binds() {   # dir
+  printf '%s\n' "--bind=tab:transform:$(ui_tick_cmd "$1") {2}" "--bind=shift-tab:transform:$(ui_tick_range_cmd "$1") {2} {*2}" \
+    "--bind=ctrl-a:transform:bash -c '. $(printf %q "$UI_ROOT/lib/ui.sh"); ui_tick_all_key \"\$@\"' _ $(printf %q "$1")"
+}
+ui_tick_all_key() { ui_tick_all "$1/on" "$1/ids"; ui_tick_show "$1"; }   # dir
+# Its boxes and header drawn again from <dir>/on (a key that changed the ticks itself).
+ui_tick_show() {   # dir
+  [[ -z ${C_GREEN:-} && -z ${NO_COLOR:-} ]] && ui_color
+  ui_tick_rows "$1/rows" "$1/on" f2 >"$1/rows.new" && mv -f "$1/rows.new" "$1/rows"
+  ui_tick_header "$1"; printf '+reload(cat %q)' "$1/rows"
 }
 
 # ui_sort_step sort | left | right | mvleft | mvright | resize | pane | click <line> <column>:

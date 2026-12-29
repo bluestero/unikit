@@ -777,7 +777,7 @@ cs_install() { local l t
 # In a terminal: a picker of the skills, then the profiles (lib/skills.sh); otherwise one
 # question per skill and profile (--yes links them all, a dry run says what it would ask).
 install_claude_skill() {
-  if [[ $mode == ask && -t 0 && -t 1 ]] && type -P fzf >/dev/null && ui_fzf_at_least 0.63; then
+  if [[ $mode == ask ]] && ui_list_ok; then
     # shellcheck source=skills.sh
     . "$repo/lib/skills.sh"; sk_pick; return
   fi

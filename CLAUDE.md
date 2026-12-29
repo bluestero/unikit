@@ -4,6 +4,8 @@ The base of a shell toolkit: `uk` (layers), the kits `tk` and `fk`, the installe
 and the pickers. Everything else comes from layers in `layers/<name>/` (each its own repo:
 bluetools, bluefeels, airpr; `docs/LAYERS.md`). Shared look and helpers live in `lib/ui.sh`;
 every command uses them, unikit's and the layers'.
+Before writing a UI helper in a command, check the list in `docs/LAYERS.md` ("what's ready
+made"); a piece two commands need goes in `lib/ui.sh`, never copied.
 
 ## UI rules
 
@@ -30,9 +32,8 @@ every command uses them, unikit's and the layers'.
   key that does enter's job with a twist closes too (refresh + switch, switch + namespace).
 - **A list whose rows can be ticked shows `[ ]` / `[✓]` (green) at the start of every row.**
   Not fzf's own marks: `--multi` draws one only on a ticked row and leaves the others blank.
-  Keep what's ticked in a file, lay each row out once ticked and once not, and let tab flip
-  it and `reload-sync` the list, the way `uk update` (bin/uk) does (`ui_tick_box`, `ui_tick_flip` in `lib/ui.sh`;
-  `ui_tick_key` ticks without building the list again). A key that acts on the ticked says how
+  What's ticked is kept in a file: `ui_tick_table` + `ui_tick_binds` make the whole list
+  (`uk update` in bin/uk); a sortable one binds `ui_tick_cmd` / `ui_tick_range_cmd`. A key that acts on the ticked says how
   many, short: `enter: open 2 ticked`, `ctrl-x: hide 2 ticked`. Shift+tab ticks a range: from
   the closest ticked row above the cursor (else below) to the cursor, only rows the filter
   shows (`ui_tick_span`, given fzf's `{*N}`; `ui_tick_range` for a list that uses `ui_tick_key`).

@@ -91,6 +91,30 @@ Rules every part keeps:
 - **Every choice is a picker** (`ask`, `choose`, `confirm`, `ui_ask`), never a typed y/N.
 - **Names start with the layer's name**: parts, functions, variables, commands.
 
+## Lists and messages: what's ready made
+
+A layer's commands use unikit's pieces, so they look and work like the rest and get its fixes.
+The comment above each function says how to call it. At the top of a command in `bin/`:
+
+```bash
+SELF=$(readlink -f "${BASH_SOURCE[0]}")
+ROOT=${SELF%/*}; until [[ -f $ROOT/lib/ui.sh || -z $ROOT ]]; do ROOT=${ROOT%/*}; done
+. "$ROOT/lib/ui.sh"        # and . "$ROOT/lib/inplace.sh" for a list that asks questions
+```
+
+| You need | Use |
+|---|---|
+| a list to pick from | `ui_fzf "title" --header='enter: open · esc: cancel'`; `--sortable` adds sorting and moving columns |
+| to know a list that stays open can run here | `ui_list_ok` (a terminal, fzf 0.63+); print a plain table when not |
+| yes / no, or a typed answer | `confirm`, `ui_ask`; inside a list `ip_confirm`, `ip_ask`, `ip_reask` |
+| a result in the footer, gone after 5 s | `ui_fzf --toast`, and the key prints `ui_toast "✓ done"` |
+| slow work while the list stays open | `ui_bg <command>`, which ends with `ui_todo "$(ui_toast "✓ done")"` |
+| a list to tick rows in | `ui_tick_table`, `ui_tick_keys`, `ui_tick_binds`; in a sortable list `ui_tick_cmd`, `ui_tick_range_cmd` |
+| rows people can hide | `ui_hidden_tabs`, `ui_hidden_key`, `ui_hidden_done`, and `ui_lines` to keep them in a file |
+| a table or a box | `ui_table`, `ui_fields`, `ui_box`; a message line in a table is a row with one cell |
+| a `doctor` command | `ui_check` for each check, then `ui_checks_box "acme doctor"` |
+| PROD marked the same everywhere | `is_prod`, `env_badge`, `ui_badge PROD` |
+
 ## Living next to other layers
 
 | What clashes | What happens |

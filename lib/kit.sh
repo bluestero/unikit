@@ -79,13 +79,8 @@ kit_pick() {
 # their fix) when not. The checks: each command ready, each part set up, and the parts' own
 # (a part's doctor_<id> prints "✓ what" / "! what — fix" lines; run when the part is set up).
 # A part not set up, or set up only in part, is the user's choice: never a problem here.
-declare -A OKS=() PROBLEMS=()
-ORDER=() FIXES=()   # FIXES: parts whose fix is setting them up again, offered after the box
-check() {  # check <name> <ok|bad> <text> [fix]
-  [[ " ${ORDER[*]} " == *" $1 "* ]] || ORDER+=("$1")
-  if [[ "$2" == ok ]]; then OKS[$1]=$(( ${OKS[$1]:-0} + 1 ))
-  else PROBLEMS[$1]+="$3${4:+  $(ui_hint "$4")}"$'\n'; fi
-}
+FIXES=()   # parts whose fix is setting them up again, offered after the box
+check() { ui_check "$@"; }   # check <name> <ok|bad> <text> [fix] (lib/ui.sh)
 # the parts' side, from the installer's components: "name TAB ok|bad TAB text TAB fix" lines
 kit_part_checks() {
   ( repo=$ROOT mode=dry details=0
@@ -118,7 +113,7 @@ kit_part_checks() {
 
 kit_doctor() {
   [[ -t 1 ]] || ui_no_color
-  local t st name ok text fix n p first rows="" bad=0
+  local t st name ok text fix bad=0
   while IFS=$'\t' read -r name ok text fix; do
     [[ -n $name ]] || continue
     check "$name" "$ok" "$text" "$fix"
@@ -128,26 +123,8 @@ kit_doctor() {
     name=$(field "$t" 1)
     if st=$(kit_ready "$t"); then check "$name" ok ready; else check "$name" bad "$(strip_ansi "$st")"; fi
   done
-  (( ${#ORDER[@]} )) || { info "$KIT_EMPTY"; return 0; }
-
-  for name in "${ORDER[@]}"; do
-    if [[ -z "${PROBLEMS[$name]:-}" ]]; then
-      n=${OKS[$name]}
-      rows+="$C_CYAN$name$C_RESET$S${C_GREEN}✓${C_RESET} $( (( n > 1 )) && echo "all $n checks pass" || echo ok)"$'\n'
-      continue
-    fi
-    first="$C_CYAN$name$C_RESET"
-    while IFS= read -r p; do
-      [[ -n "$p" ]] || continue
-      rows+="$first$S${C_YELLOW}!${C_RESET} $p"$'\n'; first=""; bad=$((bad + 1))
-    done <<<"${PROBLEMS[$name]}"
-    n=${OKS[$name]:-0}
-    (( n == 1 )) && rows+="$S${C_DIM}1 other check passes${C_RESET}"$'\n'
-    (( n > 1 )) && rows+="$S${C_DIM}$n other checks pass${C_RESET}"$'\n'
-  done
-
-  local foot; (( bad )) && foot="${C_YELLOW}$bad to fix${C_RESET}" || foot="${C_GREEN}all good${C_RESET}"
-  printf '%s' "$rows" | { if [[ -t 1 ]]; then print_table 3 | ui_box "$KIT doctor" "" 0 "$foot"; else print_table 3; fi; }
+  (( ${#UI_CHECKS[@]} )) || { info "$KIT_EMPTY"; return 0; }
+  ui_checks_box "$KIT doctor" || bad=1
   if (( bad )) && [[ -t 1 && ${#FIXES[@]} -gt 0 ]]; then
     confirm "Fix it now? ($KIT install ${FIXES[*]})" y && "$ROOT/install.sh" --kit="$KIT" "${FIXES[@]}"
   fi

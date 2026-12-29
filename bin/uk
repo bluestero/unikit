@@ -68,7 +68,7 @@ lay_menu_rows() {
 }
 
 cmd_layers() {
-  if [[ ! -t 0 || ! -t 1 ]] || ! type -P fzf >/dev/null || ! ui_fzf_at_least 0.63; then layer_ls; return; fi
+  if ! ui_list_ok; then layer_ls; return; fi
   IP=$(mktemp -d) || return 1; export IP
   trap 'rm -rf "$IP" "$ROOT"/layers/.new-*' EXIT
   ip_set mode list
@@ -330,14 +330,7 @@ cmd_layer() {
 # The whole: the commands' names are unikit's, each layer is well formed, no two
 # layers (or a layer and unikit) bring the same part or command. tk doctor and
 # fk doctor check the parts themselves.
-declare -A OKS=() PROBLEMS=() NOTES=()
-ORDER=()
-check() {  # check <what> <ok|bad|note> <text> [fix]; a note is shown, not counted as a problem
-  [[ " ${ORDER[*]} " == *" $1 "* ]] || ORDER+=("$1")
-  if [[ "$2" == ok ]]; then OKS[$1]=$(( ${OKS[$1]:-0} + 1 ))
-  elif [[ "$2" == note ]]; then NOTES[$1]+="$3"$'\n'
-  else PROBLEMS[$1]+="$3${4:+  $(ui_hint "$4")}"$'\n'; fi
-}
+check() { ui_check "$@"; }   # check <what> <ok|bad|note> <text> [fix] (lib/ui.sh)
 
 declare -A OWNER=()   # command name -> who brings it (unikit, or the first layer)
 # the same for the names a layer's code defines: functions in components.sh (FN), what its
@@ -496,31 +489,6 @@ check_pin() {   # dir name
   fi
 }
 
-# the box: a row per check, the problems spelled out; 1 when there's one
-report() {   # title subtitle
-  local name n p first rows="" bad=0
-  for name in "${ORDER[@]}"; do
-    if [[ -z "${PROBLEMS[$name]:-}" ]]; then
-      n=${OKS[$name]:-0}
-      rows+="$C_CYAN$name$C_RESET$S${C_GREEN}✓${C_RESET} $( (( n > 1 )) && echo "all $n checks pass" || echo ok)"$'\n'
-      while IFS= read -r p; do [[ -n $p ]] && rows+="$S${C_DIM}· $p${C_RESET}"$'\n'; done <<<"${NOTES[$name]:-}"
-      continue
-    fi
-    first="$C_CYAN$name$C_RESET"
-    while IFS= read -r p; do
-      [[ -n "$p" ]] || continue
-      rows+="$first$S${C_YELLOW}!${C_RESET} $p"$'\n'; first=""; bad=$((bad + 1))
-    done <<<"${PROBLEMS[$name]}"
-    n=${OKS[$name]:-0}
-    (( n == 1 )) && rows+="$S${C_DIM}1 other check passes${C_RESET}"$'\n'
-    (( n > 1 )) && rows+="$S${C_DIM}$n other checks pass${C_RESET}"$'\n'
-    while IFS= read -r p; do [[ -n $p ]] && rows+="$S${C_DIM}· $p${C_RESET}"$'\n'; done <<<"${NOTES[$name]:-}"
-  done
-  local foot; (( bad )) && foot="${C_YELLOW}$bad to fix${C_RESET}" || foot="${C_GREEN}all good${C_RESET}"
-  printf '%s' "$rows" | { if [[ -t 1 ]]; then print_table 3 | ui_box "$1" "$2" 0 "$foot"; else print_table 3; fi; }
-  (( bad == 0 ))
-}
-
 cmd_doctor() {
   [[ -t 1 ]] || ui_no_color
   local name f d t err parts
@@ -542,7 +510,7 @@ cmd_doctor() {
     [[ $t =~ ^✗\ layer\ ([^:]+):\ (.*)$ ]] && check "${BASH_REMATCH[1]}" bad "${BASH_REMATCH[2]}"
   done <<<"$err"
   ui_status
-  report "uk doctor" "tk doctor, fk doctor: each part"
+  ui_checks_box "uk doctor" "tk doctor, fk doctor: each part"
 }
 
 # uk layer check <dir>: a layer you're making, before you push it: well formed, and nothing
@@ -568,7 +536,7 @@ layer_check() {
     if [[ -n $taken ]]; then check "$l" bad "its part names are taken: ${taken% }; the loader would leave all its parts out"
     else check "$l" ok "part names"; fi
   fi
-  report "uk layer check" "${d/#$HOME/\~}"
+  ui_checks_box "uk layer check" "${d/#$HOME/\~}"
 }
 
 # ---------------------------------------------------------------- update ---
@@ -663,36 +631,19 @@ cmd_update() {
         note="# layers may need the newer unikit: keep it ticked when you pull a layer"$'\n'
       (( ${#gated[@]} )) && note+="# ! a layer whose code changed starts unticked: read it (alt-i), tick it to trust it"$'\n'
       ui_fzf_at_least 0.63 && foot=(--footer=' ' --bind="focus:transform-footer(cat $u/log.{2})")
-      # [ ] / [✓] in the rows, as the installer's lists: what's ticked is in $u/on, one name a
-      # line; each row is laid out once, ticked and not ($u/row.on.<name>, $u/row.off.<name>)
+      # what's ticked is in $u/on, one name a line; a layer whose code changed starts unticked
+      local -a keys; local hints="tab: tick/untick · shift-tab: tick a range · ctrl-a: all/none · alt-i: the code's diff"
       : >"$u/on"
       for name in "${names[@]}"; do [[ -v gated[$name] ]] || echo "$name" >>"$u/on"; done
-      printf '%s\n' "${names[@]}" >"$u/names"
-      { printf '%s\n' "${S}${C_CYAN}${C_BOLD}REPO${C_RESET}${S}${C_CYAN}${C_BOLD}NEW${C_RESET}${S}${C_CYAN}${C_BOLD}CODE${C_RESET}${S}${C_CYAN}${C_BOLD}VERSION${C_RESET}"$'\t'
-        while IFS= read -r a; do [[ -n $a ]] && printf '%s\n' "[✓]$S$a"; done <<<"$rows"
-      } | UI_TABLE_FIELD=1 print_table 3 "$(ui_pick_width)" >"$u/table"
-      head -1 "$u/table" >"$u/title"
-      while IFS= read -r a; do
-        name=${a##*$'\t'}
-        printf '%s\n' "${a/\[✓\]/$C_GREEN[✓]$C_RESET}" >"$u/row.on.$name"; printf '%s\n' "${a/\[✓\]/[ ]}" >"$u/row.off.$name"
-      done < <(tail -n +2 "$u/table")
-      printf '%s\n' 'cat "$1/title"; while IFS= read -r n; do if grep -qxF "$n" "$1/on"; then cat "$1/row.on.$n"; else cat "$1/row.off.$n"; fi; done <"$1/names"' >"$u/rows.sh"
-      printf '%s\n' 'case $2 in' \
-        'all) if [ "$(grep -c . "$1/on")" = "$(grep -c . "$1/names")" ]; then : >"$1/on"; else cp "$1/names" "$1/on"; fi ;;' \
-        '*) if grep -qxF "$2" "$1/on"; then grep -vxF "$2" "$1/on" >"$1/on.x"; mv "$1/on.x" "$1/on"; else echo "$2" >>"$1/on"; fi ;;' \
-        'esac; printf "reload-sync(bash %s/rows.sh %s)" "$1" "$1"' >"$u/tick.sh"
-      # shift-tab: from the closest ticked row to this one, among the rows the filter shows
-      printf '%s\n' ". $(printf %q "$ROOT/lib/ui.sh")" \
-        'u=$1; shift; ui_tick_span "$u/on" "$@" >>"$u/on"; printf "reload-sync(bash %s/rows.sh %s)" "$u" "$u"' >"$u/range.sh"
-      bash "$u/rows.sh" "$u" |
-        ui_fzf 'uk update · pull which?' --header-lines=1 --delimiter=$'\t' --with-nth=1 --with-shell='bash -c' \
-          --header="${note}tab: tick/untick · shift-tab: tick a range · ctrl-a: all/none · alt-i: the code's diff · enter: pull the ticked · esc: pull nothing" \
-          --bind="tab:transform:bash $u/tick.sh $u {2} \$((FZF_POS))" \
-          --bind="shift-tab:transform:bash $u/range.sh $u {2} {*2}" \
-          --bind="ctrl-a:transform:bash $u/tick.sh $u all \$((FZF_POS))" \
+      mapfile -t keys < <(ui_tick_binds "$u")
+      { printf '%s\t\n' "${C_CYAN}${C_BOLD}REPO${C_RESET}${S}${C_CYAN}${C_BOLD}NEW${C_RESET}${S}${C_CYAN}${C_BOLD}CODE${C_RESET}${S}${C_CYAN}${C_BOLD}VERSION${C_RESET}"
+        printf '%s' "$rows"
+      } | ui_tick_table "$u" "$note$hints · enter, esc: pull nothing" "$note$hints · enter: pull %n ticked · esc: pull nothing"
+      ui_fzf 'uk update · pull which?' --header-lines=1 --delimiter=$'\t' --with-nth=1 --with-shell='bash -c' \
+          --header="$(ui_tick_keys "$u")" "${keys[@]}" \
           --bind="alt-i:toggle-preview" "${foot[@]}" \
           --preview="cat $u/diff.{2} 2>/dev/null || echo 'No code changed: only docs and lists.'" --preview-window='right,60%,hidden' \
-          >/dev/null || { rm -rf "$u"; info "Cancelled. Nothing pulled."; return 0; }
+          <"$u/rows" >/dev/null || { rm -rf "$u"; info "Cancelled. Nothing pulled."; return 0; }
       mapfile -t picked <"$u/on"
     else   # no terminal to pick in, or --dry-run: say what's there, pull nothing
       printf '%s' "$rows" | cut -f1 | { printf '%s\n' "REPO${S}NEW${S}CODE${S}VERSION"; cat; } |
