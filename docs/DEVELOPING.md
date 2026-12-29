@@ -12,6 +12,7 @@ leave alone) are in [CLAUDE.md](../CLAUDE.md). They apply to the layers' command
 bin/uk, bin/tk, bin/fk      the base and its two kits (lib/kit.sh: their shared words and pages)
 lib/ui.sh                   shared look + command rules for every command (box, help, colours, fzf)
 lib/inplace.sh              questions inside a list that stays open
+lib/pick.sh                 a described picker: a command gives its rows and keys, this makes the list
 lib/setup.sh, components.sh install/uninstall plumbing, unikit's parts and the helpers layers use
 lib/layers.sh               what a layer can hold; layers/ (gitignored) holds them
 lib/configs.sh              <kit> configs: the presets the kit's parts bring

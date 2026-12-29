@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# example-servers: a picker, described; unikit's lib/pick.sh makes the list (its top has every
+# option). Runs once the layer is in <unikit>/layers/ (uk layer add).
+set -uo pipefail
+SELF=$(readlink -f "${BASH_SOURCE[0]}")
+ROOT=${SELF%/*}; until [[ -f $ROOT/lib/ui.sh || -z $ROOT ]]; do ROOT=${ROOT%/*}; done
+. "$ROOT/lib/ui.sh"; . "$ROOT/lib/pick.sh"
+
+pick_title="example · servers"
+pick_columns="NAME|REGION|STATE"
+pick_keys="enter: connect · ctrl-r: restart"
+pick_tick=yes
+pick_rows()   { printf '%s\t%s\t%s\n' web-1 eu up  web-2 us up  db-1 eu down; }   # a line per row, cells split by TAB
+pick_enter()  { ok "Connected to $*"; }              # the list closes first
+pick_ctrl_r() { sleep 1; ok "Restarted $*"; }        # the list stays open; this line is its result
+pick_run "$@"

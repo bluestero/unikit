@@ -102,6 +102,25 @@ ROOT=${SELF%/*}; until [[ -f $ROOT/lib/ui.sh || -z $ROOT ]]; do ROOT=${ROOT%/*};
 . "$ROOT/lib/ui.sh"        # and . "$ROOT/lib/inplace.sh" for a list that asks questions
 ```
 
+Most lists need no more than a description: `lib/pick.sh` makes the list from it, with the layout,
+sorting, key hints, results in the footer, and a plain table where there's no terminal.
+
+```bash
+. "$ROOT/lib/ui.sh"; . "$ROOT/lib/pick.sh"
+pick_title="acme · servers"
+pick_columns="NAME|REGION|STATE"
+pick_keys="enter: connect · ctrl-r: restart"
+pick_tick=yes                          # optional: rows can be ticked
+pick_hide=yes                          # optional: shown / hidden tabs, ctrl-x
+pick_rows()   { acme_list; }           # a line per row, cells split by TAB
+pick_enter()  { acme_connect "$1"; }   # the list closes, then this runs
+pick_ctrl_r() { acme_restart "$@"; }   # in the background, the list stays open; its last line is the result
+pick_run "$@"
+```
+
+The top of `lib/pick.sh` has the rest; the template's `bin/example-servers` is one to copy. A list whose keys ask questions
+is still made by hand, from these:
+
 | You need | Use |
 |---|---|
 | a list to pick from | `ui_fzf "title" --header='enter: open · esc: cancel'`; `--sortable` adds sorting and moving columns |
@@ -153,10 +172,12 @@ make your layer quick to trust.
 ## Checking it
 
 ```bash
-uk layer check ~/code/acme-layer    # before you push: shape, tools lines, commands, part names
+uk layer check ~/code/acme-layer    # before you push: shape, tools lines, commands, part names, pickers
 uk layer add <url> && uk doctor     # on a machine: the whole, pins included
 tk install --dry-run --layer=acme   # its parts, nothing changed
 ```
 
 `uk layer check` checks a folder anywhere against unikit and the layers there (a copy of the same
-layer in `layers/` aside): what `uk doctor` checks for one layer, plus its part names.
+layer in `layers/` aside): what `uk doctor` checks for one layer, plus its part names. In a described picker (`lib/pick.sh`) it finds a key with no
+function, a function with no key, a key the list or kitty uses, and missing pieces; it reads the
+command, never runs it.

@@ -11,6 +11,8 @@ ROOT="$(cd "${SELF%/*}/.." && pwd)"
 . "$ROOT/lib/layers.sh"
 # shellcheck source=../lib/inplace.sh
 . "$ROOT/lib/inplace.sh"
+# shellcheck source=../lib/pick.sh
+. "$ROOT/lib/pick.sh"
 # shellcheck source=../lib/editor.sh
 . "$ROOT/lib/editor.sh"
 # shellcheck source=../lib/shell.sh
@@ -426,13 +428,18 @@ reach() {
   return 0
 }
 
+holds_layer() {   # dir: has it anything a layer can hold?
+  local d=$1
+  [[ -d $d/bin || -d $d/tk || -d $d/fk || -r $d/shell/init.sh || -r $d/components.sh || -r $d/tools || -r $d/workspaces || -d $d/claude/skills || -r $d/claude/plugins ]]
+}
+
 # check_layer <dir> [name]: is it well formed; does it clash with what OWNER already has
 check_layer() {
   local d=$1 l=${2:-${1##*/}} k t n g w p c f
   check "$l" ok there
   clashes "$d" "$l"
   reach "$d" "$l"
-  if ! [[ -d $d/bin || -d $d/tk || -d $d/fk || -r $d/shell/init.sh || -r $d/components.sh || -r $d/tools || -r $d/workspaces || -d $d/claude/skills || -r $d/claude/plugins ]]; then
+  if ! holds_layer "$d"; then
     check "$l" bad "has none of what a layer can hold (bin/, tk/, fk/, shell/init.sh, components.sh, tools, workspaces, claude/skills/, claude/plugins)" "lib/layers.sh lists them"
   fi
   if [[ -f $d/kit ]]; then
@@ -475,6 +482,12 @@ check_layer() {
     case $c in ls|list|install|uninstall|configs|doctor|help|-h|--help)
       check "$l" bad "$k/$c never runs: $k $c is $k's own" ;; esac
 
+  done
+  for f in "$d"/bin/* "$d"/tk/* "$d"/fk/*; do   # the pickers it describes (lib/pick.sh)
+    [[ -f $f ]] && grep -qE '^[^#]*lib/pick\.sh' "$f" || continue
+    c=${f#"$d"/} t=$(pick_check "$f")
+    [[ -n $t ]] || { check "$l" ok "$c's picker"; continue; }
+    while IFS= read -r p; do check "$l" bad "$c: $p" "lib/pick.sh"; done <<<"$t"
   done
 }
 
@@ -522,6 +535,7 @@ layer_check() {
   local d=${1:-.} l o f taken
   [[ -d $d ]] || die "there's no folder $d   (uk layer check <the layer's folder>)"
   d=$(cd "$d" && pwd -P); l=${d##*/}
+  holds_layer "$d" || die "${d/#$HOME/\~} isn't a layer: it has no bin/, components.sh or the like · go into the layer's folder, or: uk layer check <folder>"
   unikit_owns
   while IFS= read -r o; do   # the others' commands (each layer's own bin/ first wins)
     [[ ${o##*/} == "$l" ]] && continue

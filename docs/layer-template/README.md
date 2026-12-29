@@ -17,4 +17,5 @@ unikit shows what of it runs on your machine and asks first; then it offers to s
 | | |
 |---|---|
 | `example-hello` | says hello (a command, on PATH in every shell) |
+| `example-servers` | a picker of made-up servers, to copy for your own |
 | example-hello part | links `example-hello` into `~/.local/bin` (`tk install`) |

@@ -1,2 +1,3 @@
 # The layer's commands, for tk's picker and help: name|group|what it does|program it needs[|kit]
 example-hello|Example|says hello from the example layer|
+example-servers|Example|a picker to start from|

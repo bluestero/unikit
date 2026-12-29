@@ -17,6 +17,7 @@ The full contract is unikit's `docs/LAYERS.md`; read it before changing the shap
 
 ## Rules
 
+- A new list: copy `bin/example-servers` and change its description; `lib/pick.sh` makes the list.
 - Use unikit's helpers (`ask`, `link_file`, `unlink_file`, `set_block`, …) and its UI (`lib/ui.sh`:
   `ui_fzf`, `confirm`, `ui_ask`). Every choice is a picker; never a typed y/N.
 - Every install asks before changing anything, does nothing when already done, and its uninstall

@@ -190,6 +190,8 @@ def test_a_long_name_another_program_has_is_left_alone(sb):
 
 def test_layer_check_a_folder_before_pushing_it(sb):
     repo = copy(sb)
+    code, out = run(sb, repo, "uk", "layer", "check")   # in the home folder
+    assert code == 1 and "~ isn't a layer" in out, out
     d = sb.root + "/mine"
     os.makedirs(d + "/bin")
     with open(d + "/bin/tk", "w") as f:
@@ -206,6 +208,36 @@ def test_layer_check_a_folder_before_pushing_it(sb):
         f.write("COMPONENTS+=(mine-part)\n")
     code, out = run(sb, repo, "uk", "layer", "check", d)
     assert code == 0 and "mine" in out, out
+
+
+def test_layer_check_finds_a_pickers_mistakes(sb):
+    repo = copy(sb)
+    d = sb.root + "/mine"
+    os.makedirs(d + "/bin")
+
+    def check(body):
+        with open(d + "/bin/mine", "w") as f:
+            f.write('#!/usr/bin/env bash\ntouch "$HOME/ran"\n. "$ROOT/lib/ui.sh"; . "$ROOT/lib/pick.sh"\n' + body)
+        os.chmod(d + "/bin/mine", 0o755)
+        code, out = run(sb, repo, "uk", "layer", "check", d)
+        assert sb.read("~/ran") is None, "the check ran the command"
+        return code, out
+
+    code, out = check('pick_title="a · b"; pick_columns="A|B"; pick_id=3; pick_tick=yes\n'
+                      'pick_keys="enter: go · ctrl-r: restart · ctrl-a: add · ctrl-n: new · r: run · ctrl-t"\n'
+                      '# pick_ctrl_r() { :; }\npick_here="ctrl-y"\npick_rows() { :; }\npick_alt_z() { :; }\npick_run "$1"\n')
+    assert code == 1, out
+    for fault in ("has no pick_enter()", "there are 2 columns", "pick_keys has ctrl-r, but there's no pick_ctrl_r()",
+                  "the list uses ctrl-a itself", "kitty uses ctrl-n", "r can't be a key here", "'ctrl-t' should be",
+                  "pick_alt_z() never runs", "pick_here: ctrl-y", "its keys do nothing"):
+        assert fault in out, (fault, out)
+    fns = 'pick_rows() { :; }; pick_enter() { :; }\npick_ctrl_r() { :; }\npick_run "$@"\n'
+    code, out = check('pick_title="a · b"\npick_columns="A|B"\npick_keys="enter: go · ctrl-r: restart"\n' + fns)
+    assert code == 0, out
+    code, out = check('pick_title="a · b"\npick_columns="A|B"\npick_keys="$(keys)"\n' + fns)   # not known: not judged
+    assert code == 0, out
+    code, out = check("if then\n")
+    assert code == 1 and "bin/mine: doesn't parse" in out, out
 
 
 def test_the_layer_template_is_a_working_layer(sb):
