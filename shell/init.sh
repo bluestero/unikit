@@ -7,6 +7,28 @@
 
 _work_root="$(cd "$(dirname "${BASH_SOURCE[0]:-${(%):-%x}}")/.." && pwd)"
 
+# The shell you picked (uk shell): a terminal that opened in the other one switches to it here,
+# before anything else loads. Only as a terminal starts: not in a script, for a command
+# (bash -ic '...'), for a shell typed inside another one, or when this file is sourced again.
+_work_shell() {
+  [ -z "${_work_started:-}" ] && [ -r "$HOME/.config/unikit/shell" ] || return 0
+  case $- in *i*) ;; *) return 0 ;; esac
+  [ -t 0 ] && [ -t 1 ] && [ -z "${BASH_EXECUTION_STRING:-}${ZSH_EXECUTION_STRING:-}" ] || return 0
+  local want now=bash parent=""; [ -n "${ZSH_VERSION:-}" ] && now=zsh
+  read -r want <"$HOME/.config/unikit/shell"
+  case "$want" in "$now") return 0 ;; bash|zsh) ;; *) return 0 ;; esac
+  [ -r "/proc/$PPID/comm" ] && read -r parent <"/proc/$PPID/comm"
+  case "$parent" in bash|zsh|sh|dash|fish) return 0 ;; esac
+  want=$(command -v "$want") && [ -x "$want" ] || return 0
+  export SHELL="$want"   # what programs open a shell with (tmux, vim)
+  # kitty's own setup for its shell (the tab's name, prompt marks): bash has it in ksi_val while
+  # ~/.bashrc loads. The new shell picks it up at the end of this file.
+  [ -n "${KITTY_SHELL_INTEGRATION:-${ksi_val:-}}" ] && export KITTY_SHELL_INTEGRATION="${KITTY_SHELL_INTEGRATION:-$ksi_val}"
+  exec "$want"
+}
+_work_shell
+_work_started=1   # (not exported)
+
 # The folders once named work-toolkit move to their unikit names (once; lib/migrate.sh).
 [ -r "$_work_root/lib/migrate.sh" ] && . "$_work_root/lib/migrate.sh" && unikit_migrate
 
@@ -70,7 +92,19 @@ for _f in \
 do
   [ -r "$_work_root/$_f" ] && . "$_work_root/$_f"
 done
-unset _f _d _l _work_root; unset -f _work_layers _work_layer_add
+
+# kitty sets up only the shell it starts itself. After a switch (_work_shell) it's still to do,
+# the way kitty's docs say; where kitty did it already, its files do nothing.
+if [ -n "${KITTY_SHELL_INTEGRATION:-}" ] && [ -n "${KITTY_INSTALLATION_DIR:-}" ]; then
+  if [ -n "${ZSH_VERSION:-}" ]; then
+    _f="$KITTY_INSTALLATION_DIR/shell-integration/zsh/kitty-integration"
+    [ -r "$_f" ] && autoload -Uz -- "$_f" && kitty-integration && unfunction kitty-integration
+  else
+    _f="$KITTY_INSTALLATION_DIR/shell-integration/bash/kitty.bash"
+    [ -r "$_f" ] && . "$_f"
+  fi
+fi
+unset _f _d _l _work_root; unset -f _work_layers _work_layer_add _work_shell
 
 # One name per tool (no okp / kctx); old shells may still have them, so drop them.
 unalias okp kctx 2>/dev/null

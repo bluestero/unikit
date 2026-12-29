@@ -13,6 +13,8 @@ ROOT="$(cd "${SELF%/*}/.." && pwd)"
 . "$ROOT/lib/inplace.sh"
 # shellcheck source=../lib/editor.sh
 . "$ROOT/lib/editor.sh"
+# shellcheck source=../lib/shell.sh
+. "$ROOT/lib/shell.sh"
 S=$'\x1f'
 
 version() { tr -d '[:space:]' <"$ROOT/VERSION" 2>/dev/null || printf 'unknown'; }
@@ -746,6 +748,39 @@ enter: use it · esc: close") || return 0
     warn "git uses its own editor ($(git config --global core.editor)): git config --global --unset core.editor"
 }
 
+# ---------------------------------------------------------------- shell ---
+# uk shell [bash|zsh]: the shell your terminals open in (lib/shell.sh); no name: a picker
+cmd_shell() {
+  local cur s part rows login; login=$(login_shell_name)
+  cur=$(shell_pick); cur=${cur:-$login}
+  if [[ -z ${1:-} ]]; then
+    if [[ ! -t 0 || ! -t 1 ]] || ! type -P fzf >/dev/null; then printf '%s\n' "$cur"; return 0; fi
+    rows="SHELL${S}"$'\n'
+    for s in "${SHELLS[@]}"; do
+      if [[ $s == "$cur" ]]; then rows+="$s${S}$(ui_mark_here) ${C_GREEN}yours now${C_RESET}"$'\n'
+      elif type -P "$s" >/dev/null; then rows+="$s${S}"$'\n'
+      else rows+="$s${S}${C_DIM}not installed: sudo apt install $s${C_RESET}"$'\n'; fi
+    done
+    s=$(printf '%s' "$rows" | ui_fzf 'uk shell' --header-lines=1 --prompt='shell> ' \
+      --header="# The shell your terminals open in: kitty, VS Code, Zed (now: $cur)
+enter: use it · esc: close") || return 0
+    s=$(strip_ansi "$s"); s=${s%%[[:space:]]*}
+    [[ -n $s ]] || return 0
+    set -- "$s"
+  fi
+  [[ " ${SHELLS[*]} " == *" $1 "* ]] || die "uk shell: '$1' isn't one of: ${SHELLS[*]}"
+  type -P "$1" >/dev/null || die "$1 isn't installed: sudo apt install $1"
+  # both ends need unikit's line: the login shell's makes the switch, the picked one has the commands
+  for s in "$login" "$1"; do
+    shell_loads_unikit "$s" "$ROOT" && continue
+    case $s in bash) part=bash ;; zsh) part=zsh-hook ;; *) die "nothing changed: your login shell is $s, which can't load unikit" ;; esac
+    confirm "$s doesn't load unikit yet, which uk shell needs. Set that up first?" && "$ROOT/bin/tk" install "$part"
+    shell_loads_unikit "$s" "$ROOT" || die "nothing changed: $s doesn't load unikit yet (tk install $part)"
+  done
+  if [[ $1 == "$cur" ]]; then ok "$1 is your shell already"; [[ -n $(shell_pick) ]] || shell_save "$1"
+  else shell_save "$1" && ok "$1 ${C_DIM}(every new terminal opens in it; in this one now: exec $1)${C_RESET}"; fi
+}
+
 # ----------------------------------------------------------- the picker ---
 cmd_pick() {
   if [[ ! -t 0 || ! -t 1 ]] || ! type -P fzf >/dev/null; then cmd_help; return; fi
@@ -756,6 +791,7 @@ cmd_pick() {
   rows+="uk update${S}pull what's new in unikit and each layer"$'\n'
   rows+="uk version${S}unikit's version and each layer's"$'\n'
   rows+="uk editor${S}vim or nano: the editor files open in"$'\n'
+  rows+="uk shell${S}bash or zsh: the shell new terminals open in"$'\n'
   rows+="tk${S}toolkit: the commands you work with"$'\n'
   rows+="fk${S}feelkit: how things look"$'\n'
   sel=$(printf '%s' "$rows" | ui_fzf 'uk · unikit' --header-lines=1 --prompt='command> ' \
@@ -776,6 +812,7 @@ uk update	pull what's new in unikit and the layers you tick
 uk doctor	check the whole: the commands, each layer, no clashes
 uk version	unikit's version and each layer's
 uk editor [vim|nano]	the editor files open in (EDITOR, VISUAL); no name: a picker
+uk shell [bash|zsh]	the shell new terminals open in, in every app; no name: a picker
 uk help	this page
 
 ## Layers
@@ -803,6 +840,7 @@ case "${1:-}" in
   status)         cmd_status ;;
   update)         shift; cmd_update "$@" ;;
   editor)         shift; cmd_editor "$@" ;;
+  shell)          shift; cmd_shell "$@" ;;
   skills)         shift; exec "$ROOT/lib/skills-cmd.sh" "$@" ;;
   version|-v|--version) cmd_version ;;
   help|-h|--help) cmd_help ;;

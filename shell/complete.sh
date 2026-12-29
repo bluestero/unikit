@@ -23,13 +23,14 @@ $words
 EOF
 }
 
-# uk layer: add / rm / ls / check, then rm takes a layer's name; uk editor: vim, nano; uk skills: ls, help, the skills' names
+# uk layer: add / rm / ls / check, then rm takes a layer's name; uk editor: vim, nano; uk shell: bash, zsh; uk skills: ls, help, the skills' names
 _work_root_uk=$_work_root   # init unsets _work_root once loaded; Tab needs it later
 _work_complete_uk() {
   case "$COMP_CWORD:${COMP_WORDS[1]}" in
     2:layer|2:layers) printf '%s\n' ls add rm check ;;
     3:layer|3:layers) [ "${COMP_WORDS[2]}" = rm ] && command ls -1 "$_work_root_uk/layers" 2>/dev/null ;;
     2:editor) printf '%s\n' vim nano ;;
+    2:shell) printf '%s\n' bash zsh ;;
     2:skills) printf '%s\n' ls help
               command ls -1d "$_work_root_uk"/claude/skills/*/ "$_work_root_uk"/layers/*/claude/skills/*/ 2>/dev/null | sed 's|/$||; s|.*/||' ;;
   esac

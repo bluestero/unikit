@@ -259,7 +259,14 @@ enter: choose · esc: close"
 cfg_list() {
   ui_status "Loading the presets…"
   cfg_table >/dev/null   # once, here, for the subshells below
-  [[ -n $(cfg_table) ]] || { ui_status; info "Nothing here yet: $KIT's parts bring no presets. Add a layer: uk layers"; return 0; }
+  if [[ -z $(cfg_table) ]]; then
+    ui_status
+    local id   # the presets may all be the other kit's
+    for id in "${COMPONENTS[@]}"; do
+      [[ $(kit_of "$id") != "$KIT" ]] && declare -F "config_${id//-/_}" >/dev/null && { info "$KIT's parts bring no presets; $(kit_of "$id")'s do: $(kit_of "$id") configs"; return 0; }
+    done
+    info "Nothing here yet: $KIT's parts bring no presets. Add a layer: uk layers"; return 0
+  fi
   [[ -n $(cfg_ids) ]] || { ui_status; die "none of the apps with a preset here is installed · see: $KIT install"; }
   ui_fzf_at_least 0.63 || { ui_status; die "the list needs fzf 0.63 or newer · tk install fzf"; }
   IP=$(mktemp -d) || return 1; export IP

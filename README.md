@@ -82,7 +82,7 @@ More options, how updates work and what each part sets up are in **[docs/INSTALL
 | `tk install`, `fk install` | set up parts (`uninstall` removes them) |
 | `fk configs` | switch a preset: the layer's, the app's default, or yours |
 
-Every command and key: **[docs/COMMANDS.md](docs/COMMANDS.md)**.
+Every command: **[docs/COMMANDS.md](docs/COMMANDS.md)**. Every keyboard shortcut, by app: **[docs/SHORTCUTS.md](docs/SHORTCUTS.md)**.
 
 <details>
 <summary><b>See <code>uk update</code> and <code>fk configs</code></b></summary>

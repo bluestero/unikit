@@ -4,6 +4,7 @@ Everything `uk`, `tk` and `fk` do. The [README](../README.md#everyday-commands) 
 
 - [uk: the base](#uk-the-base)
 - [tk and fk: the kits](#tk-and-fk-the-kits)
+- [Switching shells](#switching-shells)
 - [Presets: `<kit> configs`](#presets-kit-configs)
 - [Your workspace list](#your-workspace-list)
 
@@ -26,6 +27,7 @@ part, only where no other program has the name.
 | `uk skills <name>` | one of them |
 | `uk version` | unikit's version and each layer's |
 | `uk editor [vim\|nano]` | the editor your terminals open files in (`EDITOR`, `VISUAL`; open ones too, from their next prompt); no name: a picker |
+| `uk shell [bash\|zsh]` | the shell your terminals open in, in every app; no name: a picker ([more](#switching-shells)) |
 
 ## tk and fk: the kits
 
@@ -47,6 +49,22 @@ A kit with no layers says so: "Nothing here yet. Add a layer: uk layers".
 A layer's parts go to the kit in its `kit` file (`tk` without one), or a part names its own.
 `tk install` sets up the tk parts and `fk install` the fk parts, from unikit and every layer, and
 each leaves the other's out.
+
+## Switching shells
+
+`uk shell` keeps your pick in `~/.config/unikit/shell`. Every new terminal (kitty, VS Code, Zed) then
+opens in it: whichever shell the app starts, unikit's line in its rc file switches to yours. No password,
+no logging out. Scripts aren't touched, and typing `bash` or `zsh` in a terminal still opens that one.
+
+unikit's commands and aliases work in both shells. **Aliases of your own** in `~/.bashrc` don't come
+along to zsh by themselves, and unikit doesn't move them. To have them in both:
+
+1. Move your `alias` lines from `~/.bashrc` to `~/.bash_aliases`.
+2. Check `~/.bashrc` loads that file (Ubuntu's does), and add the same line to `~/.zshrc`:
+   `[ -f ~/.bash_aliases ] && . ~/.bash_aliases`
+3. Open a new terminal in each shell and try one.
+
+Leave lines with `shopt`, `complete`, `bind` or `PS1` in `~/.bashrc`: they only work in bash.
 
 ## Presets: `<kit> configs`
 
