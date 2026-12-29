@@ -76,6 +76,20 @@ def test_tick_follows_to_the_summary(sb):
     t.wait_exit()
 
 
+def test_shift_tab_ticks_from_the_closest_ticked_row(sb):
+    _, t = start(sb)
+    t.key("tab")                                        # the first row
+    t.wait_for("Summary · 1 to set up")
+    t.settle()
+    t.key("down", "down")
+    t.settle()
+    t.key("shift-tab")                                  # the third row: the second and third join
+    t.wait_for("Summary · 3 to set up")
+    t.wait(lambda t: t.text().count("[✓]") == 3, what="3 boxes ticked")
+    t.key("esc")
+    t.wait_exit()
+
+
 def run(sb, repo, *args):
     p = subprocess.run([repo + "/" + args[0], *args[1:]], env=sb.env, cwd=sb.home, capture_output=True,
                        text=True, stdin=subprocess.DEVNULL, timeout=60)

@@ -74,6 +74,7 @@ tabs_pick() {
       --bind="start:unbind(y,n)+transform:$cb header '$T'" \
       --bind="focus:transform:$cb foot '$T' {2}" \
       --bind="tab:transform:$cb tick '$T' {2} {n}" \
+      --bind="shift-tab:transform:$cb range '$T' {2} {*2}" \
       --bind="enter:transform:$cb key '$T' enter {2}" \
       --bind="alt-enter:transform:$cb key '$T' express {2}" \
       --bind="resize:transform:$cb go '$T' 0" >/dev/null || rc=$?
@@ -149,7 +150,7 @@ t_header() {
   local about keys
   if (( CUR < NT )); then
     about=$(grep -m1 "^${TABS[CUR]}"$'\x1e' "$T/about"); about=${about#*$'\x1e'}
-    keys="←→: tab · tab: tick · enter: to the summary · esc: cancel"
+    keys="←→: tab · tab: tick · shift-tab: tick a range · enter: to the summary · esc: cancel"
   elif (( REMOVE )); then
     about="What enter removes, after one more question. Your own settings come back; $AGAIN puts any of it back."
     keys="←→: tab · enter: remove these · esc: cancel"
@@ -215,6 +216,18 @@ t_tick() {
   t_reload "pos($(( $2 + 1 )))"
 }
 
+# shift-tab: from the closest ticked part to this one (ui_tick_span), the ones that can be
+# ticked, each with what it needs (as tab ticks it); the cursor stays.
+t_range() {   # id ids...
+  [[ $(ip_get mode) == confirm ]] && return 0
+  (( CUR < NT )) || return 0
+  local id
+  while IFS= read -r id; do
+    [[ -n $id ]] && t_info "$id" && (( I_TICK )) && t_tick_with_needs "$id"
+  done < <(ui_tick_span "$T/on" "$@")
+  t_reload "pos(${FZF_POS:-1})"
+}
+
 # The first clash whose two parts would both be there afterwards (ticked, or in place
 # already), one of them ticked: sets CLASH_ID (the first part) and CLASH_Q (the question).
 t_clash() {
@@ -270,6 +283,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     foot)   ui_fz change-footer "$(t_foot "${3:-}")" ;;
     go)     t_go "$3" ;;
     tick)   t_tick "${3:-}" "${4:-0}" ;;
+    range)  t_range "${@:3}" ;;
     key)    t_key "$3" "${4:-}" ;;
   esac
 fi

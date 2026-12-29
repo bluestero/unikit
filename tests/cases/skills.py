@@ -182,6 +182,23 @@ def test_seven_profiles_count_and_exact_pairs(sb):
     assert not has(sb, "default", "alpha") and not has(sb, "profile4", "beta")
 
 
+def test_shift_tab_in_pairs_ticks_from_the_closest_ticked_row(sb):
+    """By profile (alt-g) a row's id is skill|profile: shift-tab ticks the rows between too."""
+    repo = setup(sb, ["default", "profile1"])
+    t = start(sb, repo)
+    t.key("alt-g")
+    t.wait_for("NOW")
+    t.settle()
+    t.key("tab")                                                  # the first row
+    t.wait(lambda t: t.text().count("[✓]") == 1, what="one ticked")
+    t.key("down", "down")
+    t.settle(quiet=0.15)
+    t.key("shift-tab")                                            # the third: the second joins
+    t.wait(lambda t: t.text().count("[✓]") == 3, what="three ticked")
+    t.key("esc")
+    t.wait_exit(timeout=20)
+
+
 def test_skills_ls_names_each_skills_layer_and_profiles(sb):
     repo = setup(sb, ["default", "work"])
     link(sb, repo, "work", "alpha")

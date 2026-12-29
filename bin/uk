@@ -681,10 +681,14 @@ cmd_update() {
         'all) if [ "$(grep -c . "$1/on")" = "$(grep -c . "$1/names")" ]; then : >"$1/on"; else cp "$1/names" "$1/on"; fi ;;' \
         '*) if grep -qxF "$2" "$1/on"; then grep -vxF "$2" "$1/on" >"$1/on.x"; mv "$1/on.x" "$1/on"; else echo "$2" >>"$1/on"; fi ;;' \
         'esac; printf "reload-sync(bash %s/rows.sh %s)" "$1" "$1"' >"$u/tick.sh"
+      # shift-tab: from the closest ticked row to this one, among the rows the filter shows
+      printf '%s\n' ". $(printf %q "$ROOT/lib/ui.sh")" \
+        'u=$1; shift; ui_tick_span "$u/on" "$@" >>"$u/on"; printf "reload-sync(bash %s/rows.sh %s)" "$u" "$u"' >"$u/range.sh"
       bash "$u/rows.sh" "$u" |
         ui_fzf 'uk update · pull which?' --header-lines=1 --delimiter=$'\t' --with-nth=1 --with-shell='bash -c' \
-          --header="${note}tab: tick/untick · ctrl-a: all/none · alt-i: the code's diff · enter: pull the ticked · esc: pull nothing" \
+          --header="${note}tab: tick/untick · shift-tab: tick a range · ctrl-a: all/none · alt-i: the code's diff · enter: pull the ticked · esc: pull nothing" \
           --bind="tab:transform:bash $u/tick.sh $u {2} \$((FZF_POS))" \
+          --bind="shift-tab:transform:bash $u/range.sh $u {2} {*2}" \
           --bind="ctrl-a:transform:bash $u/tick.sh $u all \$((FZF_POS))" \
           --bind="alt-i:toggle-preview" "${foot[@]}" \
           --preview="cat $u/diff.{2} 2>/dev/null || echo 'No code changed: only docs and lists.'" --preview-window='right,60%,hidden' \

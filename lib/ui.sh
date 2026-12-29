@@ -174,6 +174,8 @@ function fit(s, n, rs,  out, v, m, c, w) {
 # "<row without colors>\036<cell 1>\036<cell 2>..." where a cut cell is "TITLE full value"
 # and the others are empty (ui_fzf's footer shows the one under the cursor).
 # Anything after a TAB in the last cell is hidden data for fzf and isn't counted.
+# A row of one cell under several titles is a message ("nothing hidden here"): it runs across
+# the columns and doesn't widen the first.
 # Sortable pickers also set UI_TABLE_FIELD (lay out only that TAB field; the others stay)
 # and UI_TABLE_ORDER (the columns in this order, e.g. 2,1,3).
 # In a picker with a title row and no sorting, ui_fzf sets UI_TABLE_TITLES: the first
@@ -186,12 +188,21 @@ print_table() {
     { L[NR] = $0 }
     END {
       np = order != "" ? split(order, P, ",") : 0
+      # the [ ] / [✓] box at the start of each row (and the room for it in the title) stays first when columns move
+      box = "^(\033\[[0-9;]*m)?\[(\342\234\223| )\](\033\[[0-9;]*m)? "
+      if (np && NR > 1) { t = L[2]; if (f) { split(t, F, "\t"); t = F[f] }; boxed = t ~ box }
       for (r = 1; r <= NR; r++) {
         t = L[r]; if (f) { split(t, F, "\t"); t = F[f] }
         TL[r] = ""
         if (!f && (k = index(t, "\t"))) { TL[r] = substr(t, k); t = substr(t, 1, k - 1) }
         n = t == "" ? 0 : split(t, c, "\037")
-        if (np && n) { for (i = 1; i <= np; i++) C[r, i] = (P[i] in c) ? c[P[i]] : ""; n = np }
+        if (r > 1 && n == 1 && N[1] > 1) { N[r] = 1; C[r, 1] = t; V[r, 1] = vis(t); M[r] = 1; continue }
+        g = ""
+        if (boxed && n) {
+          if (r == 1) { if (substr(c[1], 1, 4) == "    ") { g = "    "; c[1] = substr(c[1], 5) } }
+          else if (match(c[1], box)) { g = substr(c[1], 1, RLENGTH); c[1] = substr(c[1], RLENGTH + 1) }
+        }
+        if (np && n) { for (i = 1; i <= np; i++) C[r, i] = (P[i] in c) ? c[P[i]] : ""; n = np; C[r, 1] = g C[r, 1] }
         else for (i = 1; i <= n; i++) C[r, i] = c[i]
         N[r] = n; if (n > cols) cols = n
         for (i = 1; i <= n; i++) { w = V[r, i] = vis(C[r, i]); if (w > W[i]) W[i] = w }
@@ -220,7 +231,8 @@ print_table() {
         n = N[r]; out = ""; clip = ""; cut = 0
         for (i = 1; i <= n; i++) {
           cell = C[r, i]; w = V[r, i]
-          if (w > E[i]) {
+          if (M[r]) { if (fill > 0 && w > fill) cell = fit(cell, fill, rs) }
+          else if (w > E[i]) {
             if (r > 1) { clip = clip (T[i] == "" ? "?" : T[i]) " " plain(cell); cut = 1 }
             cell = fit(cell, E[i], rs); w = E[i]
           }
@@ -551,9 +563,11 @@ ui_sort_layout() {
   t=""; IFS= read -r t <"$d/cells"   # the title row: how many cells (field f's, with TAB fields)
   for (( i = 1; i < f; i++ )); do [[ $t == *$'\t'* ]] && t=${t#*$'\t'} || t=""; done
   t=${t%%$'\t'*}; k=${t//[!$'\037']/}; n=0; [[ -n $t ]] && n=$(( ${#k} + 1 ))
+  # a first column with no title (a list's [ ] / [✓] boxes) stays first: the swaps count titles
+  local off=0 t1=${t%%$'\037'*}; t1=${t1//$'\e['*([0-9;])m/}; [[ $t == *$'\037'* && -z ${t1// /} ]] && off=1
   for (( i = 1; i <= n; i++ )); do perm+=("$i"); done
   while read -r k; do
-    (( k >= 1 && k < n )) || continue
+    (( k += off, k >= 1 && k < n )) || continue
     t=${perm[k-1]}; perm[k-1]=${perm[k]}; perm[k]=$t
   done <"$d/swaps"
   (( n > 1 )) && { order="${perm[*]}"; order=${order// /,}; }
@@ -698,8 +712,8 @@ ui_sort_feed() {
 # reload gives rows in the original order, so ui_sort_feed redoes all of $UI_SORT_DIR/swaps.
 # Rows are cut into cells where each title starts, put in the new order and laid out again.
 ui_cols_reorder() {
-  local d="$UI_SORT_DIR" f="${UI_SORT_FIELD:-0}" sep=$'\x1f' k n i line out t
-  local -a perm=() cells
+  local d="$UI_SORT_DIR" f="${UI_SORT_FIELD:-0}" k n i t
+  local -a perm=()
   [[ -s "$1" ]] || return 0
   awk -F '\t' -v f="$f" '{ print f ? $f : $0 }' "$d/rows" | ui_split_cols >"$d/t2"
   n=$(head -1 "$d/t2" | awk -F '\037' '{ print NF }')
@@ -708,11 +722,7 @@ ui_cols_reorder() {
     (( k >= 1 && k < n )) || continue
     t=${perm[k-1]}; perm[k-1]=${perm[k]}; perm[k]=$t
   done <"$1"
-  while IFS= read -r line; do
-    IFS=$sep read -r -a cells <<<"$line"; out=""
-    for i in "${perm[@]}"; do out+="${cells[i-1]:-}$sep"; done
-    printf '%s\n' "${out%"$sep"}"
-  done <"$d/t2" | print_table 3 "$(ui_pick_width)" >"$d/t3"
+  k="${perm[*]}"; UI_TABLE_ORDER=${k// /,} print_table 3 "$(ui_pick_width)" <"$d/t2" >"$d/t3"
   awk -F '\t' -v OFS='\t' -v f="$f" 'NR == FNR { t[FNR] = $0; next }
     { if (f) { $f = t[FNR]; print } else print t[FNR] }' "$d/t3" "$d/rows" >"$d/rows.new" && mv "$d/rows.new" "$d/rows"
 }
@@ -809,8 +819,8 @@ ui_tick_redraw() {   # ticks-file id: the fzf action, in a sortable list
 #              title: there when its first line is a title row
 ui_tick_cmd() { printf "bash -c '. %q; ui_tick_key \"\$@\"' _ %q" "$UI_ROOT/lib/ui.sh" "$1"; }
 ui_tick_key() {   # dir id|row
-  local T=$1 k id g="" m="" n i found=0 f t tl=1; local -a L=() keep=() files=()
-  [[ -s $T/guard ]] && { IFS= read -r g <"$T/guard"; [[ -s $g ]] && IFS= read -r m <"$g"; [[ -z $m || $m == list ]] || return 0; }
+  local T=$1 k id n i found=0; local -a L=() keep=()
+  _ui_tick_guard "$T" || return 0
   IFS= read -r k <"$T/id"
   if [[ $k == w ]]; then
     id=${2//$'\e['*([0-9;])m/}; id=${id#*]}; id=${id##+([ ])}; id=${id#● }; id=${id%%[ $'\t\037']*}
@@ -821,22 +831,63 @@ ui_tick_key() {   # dir id|row
   (( found )) || keep+=("$id")
   n=${#keep[@]}
   if (( n )); then printf '%s\n' "${keep[@]}" >"$T/on"; else : >"$T/on"; fi
+  _ui_tick_draw "$T" "$k" $(( ! found )) "$n" "$id"
+}
+# shift-tab, bound to `ui_tick_range_cmd <dir>` with the row's id and every matching row's
+# ({2} {*2}): ticks from the closest ticked row above (else below) down to this one, among
+# the rows the filter shows (ui_tick_span), the way tab draws a tick.
+ui_tick_range_cmd() { printf "bash -c '. %q; ui_tick_range \"\$@\"' _ %q" "$UI_ROOT/lib/ui.sh" "$1"; }
+ui_tick_range() {   # dir id matching-ids...
+  local T=$1 k add; local -a L=()
+  _ui_tick_guard "$T" || return 0
+  IFS= read -r k <"$T/id"
+  add=$(ui_tick_span "$T/on" "${@:2}")
+  [[ -n $add ]] || return 0
+  printf '%s\n' "$add" >>"$T/on"; mapfile -t L < <(grep . "$T/on")
+  _ui_tick_draw "$T" "$k" 1 "${#L[@]}" "$add"
+}
+# The ids shift-tab ticks: from the closest ticked one above <id> in the list given (else the
+# closest below; none: <id> alone) to <id>, those not ticked yet. The list is the rows as the
+# filter shows them, so rows it hides are never ticked.
+ui_tick_span() {   # ticks-file id ids...
+  local f=$1 cur=$2 i c=-1 a=-1 lo hi; shift 2
+  local -a M=("$@"); local -A on=()
+  [[ -f $f ]] && while IFS= read -r i; do [[ -n $i ]] && on["$i"]=1; done <"$f"
+  for i in "${!M[@]}"; do [[ ${M[i]} == "$cur" ]] && { c=$i; break; }; done
+  (( c >= 0 )) || return 0
+  for (( i = c - 1; i >= 0; i-- )); do [[ ${on["${M[i]}"]+x} ]] && { a=$i; break; }; done
+  if (( a < 0 )); then for (( i = c + 1; i < ${#M[@]}; i++ )); do [[ ${on["${M[i]}"]+x} ]] && { a=$i; break; }; done; fi
+  (( a >= 0 )) || a=$c
+  if (( a < c )); then lo=$a hi=$c; else lo=$c hi=$a; fi
+  for (( i = lo; i <= hi; i++ )); do [[ -n ${M[i]} && ! ${on["${M[i]}"]+x} ]] && printf '%s\n' "${M[i]}"; done
+  return 0
+}
+_ui_tick_guard() {   # dir: a list in a question (its guard file says so) takes no ticks
+  local g="" m=""
+  [[ -s $1/guard ]] && { IFS= read -r g <"$1/guard"; [[ -s $g ]] && IFS= read -r m <"$g"; [[ -z $m || $m == list ]] || return 1; }
+  return 0
+}
+# The boxes of <ids> (one a line) drawn ticked or not in the rows fzf shows, the header's count
+# and the reload: no row is made again.
+_ui_tick_draw() {   # dir id-kind tick(1|0) count ids
+  local T=$1 k=$2 f tl=1; local -a files=()
   [[ -z ${C_GREEN:-} && -z ${NO_COLOR:-} ]] && ui_color
   if [[ -n ${UI_SORT_DIR:-} && -d $UI_SORT_DIR ]]; then
     for f in cells rows; do [[ -s $UI_SORT_DIR/$f ]] && files+=("$UI_SORT_DIR/$f"); done
   else files=("$T/rows"); tl=0; [[ -s $T/title ]] && tl=1; fi
   # that row's box, in each file the list keeps (awk writes them all, then they replace the old)
-  LC_ALL=C awk -v id="$k" -v want="$id" -v tl="$tl" -v tick=$(( ! found )) -v on="$C_GREEN[✓]$C_RESET" '
+  LC_ALL=C awk -v id="$k" -v want="$5" -v tl="$tl" -v tick="$3" -v on="$C_GREEN[✓]$C_RESET" '
+    BEGIN { n = split(want, a, "\n"); for (i = 1; i <= n; i++) W[a[i]] = 1 }
     FNR == 1 { if (out) close(out); out = FILENAME ".new" }
     FNR > tl {
       l = $0
       if (id ~ /^f/) { split(l, F, "\t"); t = F[substr(id, 2) + 0] }
       else { t = l; gsub(/\033\[[0-9;]*m/, "", t); sub(/^[^[]*\[[^]]*\][ \t\037]*/, "", t); sub(/^● */, "", t); sub(/[ \t\037].*/, "", t) }
-      if (t == want) { if (tick) sub(/\[ \]/, on, l); else { sub(/\033\[[0-9;]*m\[✓\]\033\[0m/, "[ ]", l); sub(/\[✓\]/, "[ ]", l) } }
+      if (t in W) { if (tick) sub(/\[ \]/, on, l); else { sub(/\033\[[0-9;]*m\[✓\]\033\[0m/, "[ ]", l); sub(/\[✓\]/, "[ ]", l) } }
       print l > out; next }
     { print > out }' "${files[@]}"
   for f in "${files[@]}"; do mv -f "$f.new" "$f"; done
-  ui_tick_header "$T" "$n"
+  ui_tick_header "$T" "$4"
   if [[ ${files[0]} == "$T/rows" ]]; then printf '+reload(cat %q)' "$T/rows"
   else printf '%s' "+reload(bash -c '. \"\$UI_SORT_LIB\"; ui_sort_rows')"; fi
 }

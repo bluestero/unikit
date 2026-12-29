@@ -29,7 +29,7 @@ KEYS = {
     "enter": "\r", "esc": "\x1b", "tab": "\t", "bs": "\x7f", "space": " ",
     "up": "\x1b[A", "down": "\x1b[B", "right": "\x1b[C", "left": "\x1b[D",
     "pgup": "\x1b[5~", "pgdn": "\x1b[6~", "home": "\x1b[H", "end": "\x1b[F",
-    "alt-bs": "\x1b\x7f", "alt-enter": "\x1b\r",
+    "alt-bs": "\x1b\x7f", "alt-enter": "\x1b\r", "shift-tab": "\x1b[Z",
     "alt-left": "\x1b[1;3D", "alt-right": "\x1b[1;3C",
     "alt-shift-left": "\x1b[1;4D", "alt-shift-right": "\x1b[1;4C",
 }

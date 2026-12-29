@@ -162,6 +162,17 @@ def test_update_shows_where_things_stand(sb):
     assert set(bin_links(sb)) == {"old-name", "gone-cmd", "same-cmd"}, "esc must change nothing"
 
 
+def test_update_shift_tab_ticks_a_range(sb):
+    """shift-tab (range.sh): with nothing ticked, the row under the cursor alone."""
+    repo = set_up_v1(sb)
+    push_v2(sb)
+    t = pick(sb, repo)
+    t.key("shift-tab")
+    t.wait(lambda t: "[✓]" in t.line_with("demo"), what="demo ticked")
+    t.key("esc")
+    t.wait_exit()
+
+
 def test_update_fixes_the_rename_and_cleans_up(sb):
     repo = set_up_v1(sb)
     push_v2(sb)

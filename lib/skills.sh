@@ -43,6 +43,7 @@ sk_pick() {
       --bind="ctrl-p:transform:$cb pane '$T'" \
       --bind="start:unbind(y,n)+transform:$cb header '$T'" \
       --bind="tab:transform:$cb tick '$T' {2} {n}" \
+      --bind="shift-tab:transform:$cb range '$T' {2} {*2}" \
       --bind="alt-g:transform:$cb group '$T'" \
       --bind="resize:transform:$cb relayout '$T'" \
       --bind="enter:transform:$cb key '$T' enter" \
@@ -123,10 +124,10 @@ s_layout() {
 }
 s_keys() {
   case $(s_view) in
-    skill) if (( $(s_np) > 1 )); then echo "tab: tick · alt-g: by profile · enter: then which profiles · ctrl-p: details pane · esc: cancel"
-           else echo "tab: tick · alt-g: by profile · enter: apply · ctrl-p: details pane · esc: cancel"; fi ;;
-    pair)  echo "tab: tick · alt-g: by skill · enter: apply these · ctrl-p: details pane · esc: cancel" ;;
-    prof)  echo "tab: tick · enter: apply · ctrl-p: details pane · esc: back to the skills" ;;
+    skill) if (( $(s_np) > 1 )); then echo "tab: tick · shift-tab: tick a range · alt-g: by profile · enter: then which profiles · ctrl-p: details pane · esc: cancel"
+           else echo "tab: tick · shift-tab: tick a range · alt-g: by profile · enter: apply · ctrl-p: details pane · esc: cancel"; fi ;;
+    pair)  echo "tab: tick · shift-tab: tick a range · alt-g: by skill · enter: apply these · ctrl-p: details pane · esc: cancel" ;;
+    prof)  echo "tab: tick · shift-tab: tick a range · enter: apply · ctrl-p: details pane · esc: back to the skills" ;;
   esac
 }
 s_about() {
@@ -145,6 +146,16 @@ s_tick() {   # id index
   [[ $v == pair ]] && id="${1%%|*}"$'\t'"${1#*|}"
   if s_on "$v" "$id"; then grep -vxF "$id" "$T/on.$v" >"$T/x"; mv "$T/x" "$T/on.$v"; else printf '%s\n' "$id" >>"$T/on.$v"; fi
   s_reload ignore   # the cursor stays where it is (a ↓ pressed meanwhile counts)
+}
+
+# shift-tab: from the closest ticked row to this one (ui_tick_span); a pair row's id is
+# skill|profile, kept as skill TAB profile
+s_range() {   # id ids...
+  [[ $(ip_get mode) == confirm || -z ${1:-} ]] && return 0
+  local v i; v=$(s_view); local -a ids=()
+  for i in "$@"; do [[ $v == pair && -n $i ]] && i="${i%%|*}"$'\t'"${i#*|}"; ids+=("$i"); done
+  ui_tick_span "$T/on.$v" "${ids[@]}" >>"$T/on.$v"
+  s_reload ignore
 }
 
 # alt-g: by skill <-> by profile, the ticks carried over
@@ -271,6 +282,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     header)   ui_fz change-header "$(s_header)" ;;
     relayout) s_reload "pos(${FZF_POS:-1})" ;;
     tick)     s_tick "${3:-}" "${4:-0}" ;;
+    range)    s_range "${@:3}" ;;
     group)    s_group ;;
     key)      s_key "$3" ;;
     preview)  s_preview "${3:-}" ;;

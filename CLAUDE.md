@@ -33,7 +33,9 @@ every command uses them, unikit's and the layers'.
   Keep what's ticked in a file, lay each row out once ticked and once not, and let tab flip
   it and `reload-sync` the list, the way `uk update` (bin/uk) does (`ui_tick_box`, `ui_tick_flip` in `lib/ui.sh`;
   `ui_tick_key` ticks without building the list again). A key that acts on the ticked says how
-  many, short: `enter: open 2 ticked`, `ctrl-x: hide 2 ticked`.
+  many, short: `enter: open 2 ticked`, `ctrl-x: hide 2 ticked`. Shift+tab ticks a range: from
+  the closest ticked row above the cursor (else below) to the cursor, only rows the filter
+  shows (`ui_tick_span`, given fzf's `{*N}`; `ui_tick_range` for a list that uses `ui_tick_key`).
 - Pick from a list with `ui_fzf`. Pickers fill the window (fzf's own screen, clean on
   resize); don't pass a smaller `--height` (only `confirm` and `ui_ask` do). Its `--header='key: what · key: what'` is styled
   by `ui_keys` (keys coloured, words grey, divider under the hints).
