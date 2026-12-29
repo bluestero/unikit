@@ -53,6 +53,7 @@ FAKES = {
           auth) echo yes; exit 0 ;;
           get)
             case "$*" in
+              *custom-columns*ownerReferences*) cat "$TK_FIX/kubectl-pod-owners" 2>/dev/null ;;
               *ownerReferences*) echo ReplicaSet ;;
               "get namespaces -o jsonpath"*) cat "$TK_FIX/kubectl-get-namespaces" 2>/dev/null ;;
               *containerPort*|*".spec.ports"*) printf '8080\thttp\n' ;;
