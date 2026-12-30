@@ -557,16 +557,24 @@ layer_check() {
 
 # ---------------------------------------------------------------- update ---
 # pull_one <dir> <name> <changed file>: pull it, say what changed, add the changed files
-# (full paths) to <changed file>
+# (full paths) to <changed file>. A failed one returns 2 and is kept in pull_failed, which
+# cmd_update says again at the end (the installer's screen covers what's printed here)
 pull_one() {
-  local before
+  local before err mine
   before=$(git -C "$1" rev-parse HEAD)
-  git -C "$1" pull --ff-only -q || { warn "$2: git pull failed (output above); left as it was"; return 1; }
+  if ! err=$(git -C "$1" pull --ff-only -q 2>&1); then
+    # your edits to files the update changes too: git pulls nothing
+    mine=$(cd "$1" && comm -12 <(git diff --name-only HEAD | sort) <(git diff --name-only 'HEAD...@{u}' | sort) | paste -sd' ')
+    if [[ -n $mine ]]; then err="your edits are in the way: $mine"$'\n'"  set them aside: git -C ${1/#$HOME/\~} stash · then uk update again"; fi
+    pull_failed+=("$2: NOT updated, $err"); pull_said "${pull_failed[-1]}"; return 2
+  fi
   [[ "$(git -C "$1" rev-parse HEAD)" == "$before" ]] && { ok "$2: already up to date"; return 1; }
   ok "$2: updated"
   git -C "$1" log --no-merges --format='  • %s' "$before..HEAD" | head -n 20 >&2
   git -C "$1" diff --name-only "$before" HEAD | sed "s#^#$1/#" >>"$3"
 }
+
+pull_said() { printf '%s✗ %s%s\n' "$C_RED" "$1" "$C_RESET" >&2; }
 
 # parts_now: "id repo state" for every installer part, fk's too
 parts_now() {
@@ -590,7 +598,7 @@ cmd_update() {
   own_repo "$ROOT" ||
     die "the unikit folder (${ROOT/#$HOME/\~}) isn't a git repo, so there's nothing to update from"
   local d u name n a p to code up how=ask rc=0 rows="" layers=0 i
-  local -a dirs=() names=() picked=()
+  local -a dirs=() names=() picked=() pull_failed=()
   declare -A gated=()
   for a in "$@"; do case $a in -y|--yes) how=yes ;; -n|--dry-run) how=dry ;; esac; done   # the last one wins, as in install.sh
   u=$(mktemp -d); : >"$u/changed"
@@ -675,8 +683,10 @@ cmd_update() {
           pull_one "$d" unikit "$u/changed"
           [[ $(version) != "$a" ]] && ok "unikit $a → ${C_BOLD}$(version)${C_RESET}"
         else
-          git -C "$d" rev-parse -q --verify '@{u}' >/dev/null && [[ -n $(git -C "$d" rev-list 'HEAD..@{u}') ]] &&
+          if git -C "$d" rev-parse -q --verify '@{u}' >/dev/null && [[ -n $(git -C "$d" rev-list 'HEAD..@{u}') ]]; then
             pull_one "$d" "layer $name" "$u/changed"
+            (( $? == 2 )) && continue   # not pulled: not trusted either, its pin stays
+          fi
           pin_set "$ROOT" "$name" "$(git -C "$d" rev-parse HEAD)"
           [[ -v gated[$name] ]] && ok "$name: trusted, pinned at $(git -C "$d" rev-parse --short HEAD)"
         fi
@@ -685,6 +695,7 @@ cmd_update() {
   fi
   "$ROOT/install.sh" --update="$u" "$@" || rc=$?
   rm -rf "$u"
+  for a in "${pull_failed[@]}"; do pull_said "$a"; rc=1; done
   return "$rc"
 }
 

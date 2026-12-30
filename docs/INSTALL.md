@@ -107,6 +107,8 @@ uk update
    and ticking it trusts them: its pin moves to what it pulled. Docs and the plain lists (`tools`,
    `kit`, `requires`, `workspaces`, `VERSION`) don't count as code. `--yes` pulls everything else
    and holds those back.
+   Edited a file the update changes too? That repo isn't updated: it says so in red, with the
+   files and how to set your edits aside.
 3. **Every part, checked.** Then it lists every part, one tab per repo:
    - up to date
    - updated: the pull changed its files; nothing to do

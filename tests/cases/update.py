@@ -287,3 +287,21 @@ def test_docs_only_pass_and_a_pull_by_hand_shows_in_doctor(sb):
     git(sb, "pull", "-q", "--ff-only", cwd=demo)                  # by hand, not through uk update
     code, out = run(sb, repo + "/bin/uk", "doctor")
     assert code == 1 and "1 commit(s) since its pin" in out, out
+
+
+def test_a_failed_pull_says_so_and_trusts_nothing(sb):
+    """Your edit to a file the update changes too: git pulls nothing, uk update names the file."""
+    repo = set_up_v1(sb)
+    demo = repo + "/layers/demo"
+    run(sb, repo + "/bin/uk", "update", "--yes")                  # pinned at v1
+    push_v2(sb)
+    with open(demo + "/bin/same-cmd", "a") as f:
+        f.write("# mine\n")
+    v1 = head(sb, demo)
+    t = pick(sb, repo)
+    t.key("tab", "enter")
+    assert t.wait_exit() == 1
+    out = t.text()
+    assert "layer demo: NOT updated, your edits are in the way: bin/same-cmd" in out, out
+    assert "trusted" not in out, out
+    assert head(sb, demo) == v1 and open(repo + "/layers.lock").read() == "demo\t" + v1, "its pin stays"

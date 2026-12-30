@@ -373,6 +373,10 @@ case "${1:-}" in
     [[ -z ${NO_COLOR:-} ]] && ui_color; cfg_row "${2:-}" || exit 0
     f=$(fn config_saved "$id")
     if declare -F "$f" >/dev/null; then cfg_to_list "$("$f")"; else cfg_to_list "✓ $nice: your patch saved"; fi ;;
+  __patch)    # __patch <id>: its patch's path, made from the preset when there is none (k-config)
+    cfg_row "${2:-}" && [[ -n ${patch:-} ]] || exit 1
+    [[ -f $patch ]] || cfg_new_patch >&2 || exit 1
+    printf '%s\n' "$patch" ;;
   __refresh)  # __refresh <id>, at shell start after the preset or the patch changed: a merge preset's
     # file again, unless the program changed it since the toolkit wrote it
     KIT=$(kit_of "${2:-}"); cfg_row "${2:-}" 2>/dev/null || exit 0
